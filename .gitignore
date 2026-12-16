@@ -1,0 +1,45 @@
+.build/
+.swiftpm/
+dist/
+.DS_Store
+__pycache__/
+*.xcuserstate
+xcuserdata/
+
+# Local verification notes and machine-specific configuration.
+/memory.md
+.env
+.env.*
+.envrc
+.secrets/
+.codex/
+.claude/
+.cursor/
+.vscode/
+*.nova-backup
+*.key
+*.pem
+*.p12
+*.p8
+*.pfx
+*.keychain
+*.keychain-db
+*.mobileprovision
+*.provisionprofile
+
+# Local usage stores, transcripts, diagnostics and exported bundles.
+*.sqlite
+*.sqlite-*
+*.db
+*.db-*
+*.jsonl
+*.log
+*.ips
+recent.json
+usage.json
+excluded-projects.txt
+Codex Shared Profile/
+*.app/
+*.dSYM/
+*.zip
+*.dmg
