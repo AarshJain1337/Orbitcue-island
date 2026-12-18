@@ -5,12 +5,13 @@
 <h1 align="center">OrbitCue</h1>
 
 <p align="center">
-  A native macOS notch app for Codex and Claude Code.<br>
-  Check limits, answer questions, and review commands without leaving your editor.
+  A native macOS notch app for developers using Codex and Claude Code.<br>
+  Answer an agent, inspect a diff, or restart a local server without leaving your editor.
 </p>
 
 <p align="center">
   <a href="#install">Install</a> ·
+  <a href="#work-on-a-project">Dev tools</a> ·
   <a href="#connect-your-tools">Connect your tools</a> ·
   <a href="#privacy">Privacy</a> ·
   <a href="CONTRIBUTING.md">Contribute</a>
@@ -36,7 +37,7 @@ open -R "dist/OrbitCue.app"
 ```
 
 1. Finder will select **OrbitCue.app**. Drag it to **Applications**, then open it there.
-2. Choose **Try a preview** to explore with sample data. Exit preview before connecting a tool.
+2. Choose **Try a preview** to explore sample data, **Open Dev** to work locally, or **Connect agents** to see real sessions.
 3. Hover over the notch to open OrbitCue. Click inside to keep it open. Press Escape or click outside to collapse it.
 
 On a Mac without a notch, use the menu-bar icon. Right-click the icon to switch views, enter preview mode, or quit. You can also quit from the bottom of Integrations.
@@ -51,12 +52,14 @@ On a Mac without a notch, use the menu-bar icon. Right-click the icon to switch 
 
 An amber count means an agent needs you. **Sessions** puts requests above running turns and chats that are ready for a message. Open a row to inspect the request, send a follow-up, or jump to the original app.
 
+Press **⌥ Space** to draft a message from any app. Choose the exact connected chat, review the text, and press **⌘ Return**. The folder menu in the composer also opens project actions.
+
 <p align="center">
   <img src="docs/sessions.png" width="48%" alt="Sessions grouped by what needs attention, what is running and recent activity">
   <img src="docs/approval.png" width="48%" alt="A sample command review showing the full command and the Decline and Allow once buttons">
 </p>
 
-In **Usage**, the colored bars show the remaining allowance. The white tick shows how much of the reset window is left. Click a provider for reset details. Choose 7, 30, or 90 days, switch between tokens and estimated API value, or scroll down for model and project breakdowns.
+In **Usage**, the colored bars show the remaining allowance. The white tick shows how much of the reset window is left. Click a provider for reset times and a pace estimate once enough readings arrive. Choose 7, 30, or 90 days, switch between tokens and estimated API value, or scroll down for model and project breakdowns.
 
 API values estimate what the recorded tokens would cost at standard rates. Your subscription bill can differ. [How the estimates work](docs/GUIDE.md#usage-and-estimates)
 
@@ -66,6 +69,32 @@ When a question arrives, click **Respond** on the dashboard or open **Sessions �
   <img src="docs/question.png" width="48%" alt="Sample Codex question with two options, a text field and Send answer">
   <img src="docs/reply.png" width="48%" alt="Sample Codex reply with session usage and follow-up composer">
 </p>
+
+## Work on a project
+
+Open **Dev → Add project** and choose a trusted folder. Git changes, localhost previews, commands, and saved clips work without an AI account.
+
+<p align="center">
+  <img src="docs/dev.png" width="48%" alt="Sample project with Git totals, checks, two local servers and deployment results">
+  <img src="docs/rescue.png" width="48%" alt="A failed build with a source location and buttons to review a draft for Claude or Codex">
+</p>
+
+| Task | How to do it |
+| --- | --- |
+| Resume work | Choose an editor and optional Terminal, server, or agent sessions in project settings. Click **Launch**. |
+| Review changes | Open **Changes** and select a file. OrbitCue warns when active agents report edits to the same file. |
+| Manage a port | Open **Localhost** to find the owner, open a preview, or copy its URL. Restart servers started here. |
+| Diagnose a failure | Save a build command under **Commands** and click **Run**. **Ask Claude** or **Ask Codex** opens an editable excerpt for review. |
+| Follow a deployment | Add a GitHub repository or Vercel project under **Deployments**. Click a run to see its logs at the provider. |
+| Reuse text | **Saved clips** keeps only commands, prompts, links, and snippets you choose to save. |
+
+<p align="center">
+  <img src="docs/completion.png" width="446" alt="Sample completion alert with observed file count, test results and current Git totals">
+  <br>
+  <sub>Completion alerts show the evidence available for each turn. Git counts can include other edits to the same files.</sub>
+</p>
+
+[Project setup, command monitoring, keyboard shortcuts, and service permissions](docs/GUIDE.md#developer-tools)
 
 ## Connect your tools
 
@@ -83,13 +112,13 @@ Copilot, Cursor, Antigravity, and Superset have experimental activity or handoff
 
 ## Privacy
 
-OrbitCue reads local tool data and has no analytics backend. Connected providers handle their own sign-in and network requests. **Local usage history** is on by default for connected Codex and Claude tools. You can disable it or exclude projects in Integrations.
+OrbitCue has no analytics backend. **Local usage history** is on by default for connected Codex and Claude tools. You can turn it off or exclude projects in Integrations. Deployment tracking and update checks are optional. Saved clips and project commands are local plain text. Deployment tokens go into macOS Keychain.
 
 Recent-session metadata stays on your Mac. The saved recent list excludes replies and approval details. [Storage, exclusions, and removal](docs/GUIDE.md#local-data) · [Report a security issue privately](SECURITY.md)
 
 ## Development
 
-Built with SwiftUI and AppKit, with no third-party Swift package dependencies. Run `swift run orbitcue-checks` to exercise the local test fixtures. See [Contributing](CONTRIBUTING.md) for bridge tests and sample screenshots.
+Built with SwiftUI and AppKit. The default build has no third-party Swift package dependencies. Run `swift run orbitcue-checks` to exercise the local fixtures. See [Contributing](CONTRIBUTING.md) for native panel and integration tests, or the [distribution checklist](docs/RELEASE.md) for the optional signed updater.
 
 ## License
 

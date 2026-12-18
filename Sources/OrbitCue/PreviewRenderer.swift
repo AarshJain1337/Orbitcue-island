@@ -13,11 +13,12 @@ enum PreviewRenderer {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let model = AppModel()
         func save(_ name: String, height: CGFloat = 522, expanded: Bool = true) throws {
-            let width: CGFloat = expanded ? 574 : 287
-            model.layout = IslandLayout(width: 574, height: height, notchHeight: 33, notchWidth: 179, collapsedWidth: 287)
+            let banner = !expanded && model.cue != nil
+            let width: CGFloat = expanded ? 574 : banner ? 446 : 287
+            model.layout = IslandLayout(width: banner ? 446 : 574, height: height, notchHeight: 33, notchWidth: 179, collapsedWidth: 287)
             model.expanded = expanded
             model.revealed = expanded
-            let bounds = NSRect(x: 0, y: 0, width: width, height: expanded ? height : 33)
+            let bounds = NSRect(x: 0, y: 0, width: width, height: expanded || banner ? height : 33)
             let view = NSHostingView(rootView: IslandView(model: model, toggle: {}, close: {}))
             view.sizingOptions = []
             view.frame = bounds
@@ -40,7 +41,7 @@ enum PreviewRenderer {
             try publicPNG(png).write(to: folder.appendingPathComponent(name + ".png"), options: .atomic)
             window.close()
         }
-        try save("welcome", height: 288)
+        try save("welcome", height: 315)
         model.setDemo(true)
         try save("collapsed", expanded: false)
         try save("usage")
@@ -54,6 +55,41 @@ enum PreviewRenderer {
         try save("question")
         model.selectedSession = model.running.first?.id
         try save("reply")
+        model.selectedSession = nil
+        model.navigate(.dev)
+        try save("dev")
+        for (page, name) in [(DevPage.changes, "changes"), (.clips, "clips"), (.servers, "servers"),
+                             (.deployments, "deployments"), (.builds, "checks")] {
+            model.dev.page = page
+            try save(name)
+        }
+        if let item = model.dev.changes?.files.first {
+            model.dev.inspect(item)
+            try save("patch")
+        }
+        if let project = model.dev.project {
+            model.dev.edit(project)
+            try save("project")
+            model.dev.edit(project, section: .deployments)
+            try save("cloud")
+        }
+        model.beginPrompt(text: "Review the panel on smaller screens and add a regression test.")
+        try save("prompt", height: 330)
+        model.prompt = nil
+        let completed = SessionKey(.claude, "sample-tests")
+        if let sample = model.activity.sessions[completed] { model.dev.prepareCompletion(sample) }
+        model.cue = IslandCue(target: .session(completed), provider: .claude, title: "storefront",
+                              line: "Fixed discount rounding at checkout.", failed: false)
+        try save("completion", height: 159, expanded: false)
+        model.dismissCue()
+        let failed = SessionKey(.custom, "sample-build")
+        model.cue = IslandCue(target: .session(failed), provider: .custom, title: "OrbitCue",
+                              line: "Cannot find 'panelHeight' in scope", failed: true)
+        try save("failure", height: 159, expanded: false)
+        model.dismissCue()
+        model.navigate(.activity)
+        model.selectedSession = failed
+        try save("rescue")
         model.selectedSession = nil
         model.selectedTab = .integrations
         try save("settings")

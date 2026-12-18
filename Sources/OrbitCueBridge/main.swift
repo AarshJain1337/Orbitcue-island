@@ -141,6 +141,8 @@ case "channel":
     }
 case "claude":
     launchClaude()
+case "run":
+    WatchCommand.run(Array(arguments.dropFirst()), store: store, host: processHost())
 case "emit":
     let data = FileHandle.standardInput.readDataToEndOfFile()
     do {
@@ -155,6 +157,6 @@ case "emit":
         exit(1)
     }
 default:
-    FileHandle.standardError.write(Data("Usage: orbitcue-bridge hook <provider> <event> | status | question | claude | emit\n".utf8))
+    FileHandle.standardError.write(Data("Usage: orbitcue-bridge hook <provider> <event> | status | question | claude | run -- PROGRAM [ARG ...] | emit\n".utf8))
     exit(64)
 }

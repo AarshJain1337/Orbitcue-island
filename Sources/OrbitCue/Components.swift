@@ -253,6 +253,10 @@ enum Display {
     }
 
     static func source(_ session: Session) -> String {
+        if session.id.provider == .custom && (session.id.id.hasPrefix("job-") || session.id.id.hasPrefix("run-") ||
+                                             session.work.taskLabel != nil) {
+            return session.host?.title ?? "OrbitCue"
+        }
         let provider = session.id.provider.title
         if session.id.provider == .codex, session.host == .chatgpt { return "Codex Desktop" }
         guard let host = session.host?.title, host != provider else { return provider }

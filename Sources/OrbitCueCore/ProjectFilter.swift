@@ -1,7 +1,7 @@
 import Foundation
 
 /// Optional per-Mac exclusions. Filters are applied to tool metadata, never to project files.
-public struct ProjectFilter: Equatable {
+public struct ProjectFilter: Equatable, Sendable {
     private var names: Set<String>
     public init(_ names: [String] = []) {
         self.names = Set(names.map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }

@@ -8,10 +8,17 @@ Use a Mac with the Command Line Tools or Xcode and a macOS 14 or newer SDK. The 
 ./Scripts/build-app.sh debug
 swift run orbitcue-checks
 "dist/OrbitCue.app/Contents/MacOS/OrbitCue" --check-panel
+"dist/OrbitCue.app/Contents/MacOS/OrbitCue" --check-prompt-key
+"dist/OrbitCue.app/Contents/MacOS/OrbitCue" --check-developer
+swift run orbitcue-checks --local-server
 python3 Tests/BridgeChecks.py "dist/OrbitCue.app/Contents/MacOS/orbitcue-bridge"
 ```
 
 The Swift checks use a local Codex proxy fixture and temporary usage histories. The panel check uses an offscreen macOS window to exercise hover timing, edge clicks, tab switching, and settings with both notch layouts. The bridge checks use a simulated Claude channel, a live hook process, temporary provider directories and Python 3’s standard library. These tests need no provider accounts.
+
+Quit running OrbitCue copies before `--check-prompt-key`. It briefly registers ⌥ Space and exercises the Carbon handler directly inside the test process. Also verify the physical shortcut from another app before release.
+
+The developer check creates a disposable Git repository, starts an ephemeral loopback server, fetches a file, restarts the server, verifies shutdown, and runs successful and failing checks. It exercises deployment transitions and credential rollback with a memory-only fixture. `--local-server` checks stale ownership and termination of a separate test listener. Both require Python 3. The optional `swift run orbitcue-checks --public-project` makes two unauthenticated, read-only requests for OrbitCue’s public GitHub version and workflow runs.
 
 | Directory | What lives there |
 | --- | --- |

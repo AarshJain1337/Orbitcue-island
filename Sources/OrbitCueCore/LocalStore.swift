@@ -58,7 +58,12 @@ public struct LocalStore {
     }
 
     public func publish(_ event: Event) throws {
-        guard !projectFilter().excludes(event.directory) else { return }
+        let filter = projectFilter()
+        guard !filter.excludes(event.directory) else { return }
+        var event = event
+        if let root = event.directory {
+            event.work?.files.removeAll { filter.excludes(root + "/" + $0) }
+        }
         try write(event, to: inbox, name: event.id.uuidString)
     }
 
@@ -183,10 +188,43 @@ public struct LocalStore {
         }
     }
 
-    private func write<T: Encodable>(_ value: T, to directory: URL, name: String) throws {
+    public func loadDeveloperData() throws -> DeveloperData {
+        let url = root.appendingPathComponent("developer.json")
+        guard FileManager.default.fileExists(atPath: url.path) else { return DeveloperData() }
+        guard let bytes = readRecord(url, limit: 1_048_576) else { throw CocoaError(.fileReadNoPermission) }
+        let value = try JSONDecoder().decode(DeveloperData.self, from: bytes)
+        guard value.projects.count <= 50, value.clips.count <= 50,
+              Set(value.projects.map(\.folder)).count == value.projects.count,
+              Set(value.projects.map(\.id)).count == value.projects.count,
+              Set(value.clips.map(\.id)).count == value.clips.count else { throw CocoaError(.fileReadCorruptFile) }
+        for project in value.projects { try project.validate() }
+        return value
+    }
+
+    public func saveDeveloperData(_ value: DeveloperData) throws {
+        for project in value.projects { try project.validate() }
+        guard value.clips.allSatisfy(\.isValid) else { throw DeveloperError.invalidClip }
+        try write(value, to: root, name: "developer", limit: 1_048_576)
+    }
+
+    public func loadPace() -> UsagePace {
+        guard let bytes = readRecord(root.appendingPathComponent("pace.json"), limit: 256_000),
+              let value = try? JSONDecoder().decode(UsagePace.self, from: bytes) else { return UsagePace() }
+        return value
+    }
+
+    public func savePace(_ value: UsagePace?) throws {
+        if let value { try write(value, to: root, name: "pace", limit: 256_000) }
+        else {
+            let url = root.appendingPathComponent("pace.json")
+            if FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) }
+        }
+    }
+
+    private func write<T: Encodable>(_ value: T, to directory: URL, name: String, limit: Int = 65_536) throws {
         try prepare()
         let data = try JSONEncoder().encode(value)
-        guard data.count <= 65_536 else { throw CocoaError(.fileWriteUnknown) }
+        guard data.count <= limit else { throw CocoaError(.fileWriteUnknown) }
         let url = directory.appendingPathComponent(name + ".json")
         // Set permissions before publishing. A reader may consume the file
         // immediately, and a caller's umask can be permissive.

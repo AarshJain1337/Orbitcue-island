@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import select
+import signal
 import subprocess
 import sys
 import tempfile
@@ -63,6 +64,38 @@ def run(bridge, root):
     assert failed["detail"] == "Usage limit reached" and "sensitive" not in json.dumps(failed)
     assert command("hook", "claude", "Interrupt", payload={"cwd": str(root), "session_id": session}) == b""
     assert event("interrupted")["key"]["id"] == session
+    result = subprocess.run([bridge, "run", "--", "/bin/sh", "-c",
+                             "printf 'src/app.ts:42:3: error bad type\\npassword=hidden-value\\n' >&2; exit 7"],
+                            cwd=root, env=environment, timeout=5, capture_output=True)
+    assert result.returncode == 7 and b"error bad type" in result.stderr and not result.stdout
+    start = event("running")
+    finish = event("failed")
+    assert start["key"] == finish["key"] and start["key"]["provider"] == "custom"
+    assert finish["work"]["diagnostic"]["location"]["line"] == 42
+    assert "hidden-value" not in json.dumps(finish)
+    assert command("run", "--", "/usr/bin/printf", "hello") == b"hello"
+    assert event("running")["key"] == event("finished")["key"]
+    stress = subprocess.run([bridge, "run", "--", sys.executable, "-c",
+                             "import os\nfor i in range(128):\n os.write(1, b'a'*8192)\n os.write(2, b'b'*8192)"],
+                            cwd=root, env=environment, timeout=10, capture_output=True, check=True)
+    assert stress.stdout == b"a" * 1048576 and stress.stderr == b"b" * 1048576
+    assert event("running")["key"] == event("finished")["key"]
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        with subprocess.Popen([bridge, "run", "--", "/bin/sh", "-c", "echo $$; exec /bin/sleep 8"],
+                              cwd=root, env=environment, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as watching:
+            started = event("running")
+            assert select.select([watching.stdout], [], [], 3)[0], "Missing child pid"
+            child_pid = int(watching.stdout.readline())
+            watching.send_signal(sig)
+            assert watching.wait(timeout=5) == 130
+            done = event("interrupted")
+            assert done["key"] == started["key"] and "work" not in done
+            try:
+                os.kill(child_pid, 0)
+            except ProcessLookupError:
+                pass
+            else:
+                raise AssertionError("Watched program outlived cancellation")
     for directory in (data, data / "inbox", data / "outbox", data / "channels"):
         assert directory.stat().st_mode & 0o077 == 0
 

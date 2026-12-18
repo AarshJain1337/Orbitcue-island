@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import Foundation
 import OrbitCueCodex
 import OrbitCueCore
@@ -6,6 +7,26 @@ import SwiftUI
 
 @MainActor
 final class AppModel: ObservableObject {
+    let dev = DeveloperHub()
+    let updates = AppUpdates()
+    @Published var prompt: PromptDraft?
+    @Published var cue: IslandCue?
+    @Published private(set) var pace = UsagePace()
+    private var parkedPrompt: PromptDraft?
+    private var devSubscription: AnyCancellable?
+    private var cueTimeout: Task<Void, Never>?
+    var requestFocus: (() -> Void)?
+    var cueHovered = false
+
+    init(store: LocalStore = LocalStore()) {
+        self.store = store
+        devSubscription = dev.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
+        dev.report = { [weak self] message, error in self?.showNote(message, isError: error) }
+        dev.publish = { [weak self] event in self?.apply([event]) }
+        dev.announce = { [weak self] cue in self?.announce(cue) }
+        dev.focusDev = { [weak self] in self?.navigate(.dev); self?.requestFocus?() }
+    }
+
     @Published private(set) var activity = Activity()
     @Published private(set) var installed: Set<Integration> = []
     @Published private(set) var needsRepair: Set<Integration> = []
@@ -66,7 +87,7 @@ final class AppModel: ObservableObject {
     }
     @Published private var awaiting: Set<PendingKey> = []
 
-    let store = LocalStore()
+    let store: LocalStore
     private var live = Activity()
     private let codex = CodexConnection()
     private var monitor: Task<Void, Never>?
@@ -91,6 +112,7 @@ final class AppModel: ObservableObject {
     private var filter = ProjectFilter()
     private var connectedTools = ConnectedTools([], claudeUsage: false)
     private var isRunning = false
+    private var previewOnly = false
 
     var bridge: URL {
         Bundle.main.executableURL?.deletingLastPathComponent().appendingPathComponent("orbitcue-bridge")
@@ -99,7 +121,7 @@ final class AppModel: ObservableObject {
 
     var waiting: [Session] { sorted.filter { $0.phase == .waiting } }
     var running: [Session] { sorted.filter { $0.phase == .running } }
-    var needsSetup: Bool { installed.isEmpty && !showDemo && activity.sessions.isEmpty }
+    var needsSetup: Bool { installed.isEmpty && !showDemo && activity.sessions.isEmpty && dev.data.projects.isEmpty }
     var selection: Session? { selectedSession.flatMap { activity.sessions[$0] }.map(withName) }
     var sessions: [Session] { waiting + running + ready + recent }
     var ready: [Session] {
@@ -160,6 +182,11 @@ final class AppModel: ObservableObject {
     }
 
     func start(demo: Bool) {
+        if demo {
+            previewOnly = true
+            setDemo(true)
+            return
+        }
         isRunning = true
         let defaults = UserDefaults.standard
         do { try InstallationUpgrade.adoptIfNeeded(store: store) } catch {
@@ -181,6 +208,8 @@ final class AppModel: ObservableObject {
             return
         }
         filter = store.projectFilter()
+        dev.start(store: store, filter: filter)
+        if collectHistory { pace = store.loadPace() }
         codex.projectFilter = filter
         reloadIntegrations()
         let stored = store.loadHistory().filter { record in
@@ -205,7 +234,8 @@ final class AppModel: ObservableObject {
             self.refreshVisible()
         }
         if installed.contains(.codex), codexLiveEnabled { codex.start() }
-        if demo { setDemo(true) } else { refreshHistory() }
+        refreshHistory()
+        updates.start()
         monitor = Task { [weak self] in
             while !Task.isCancelled {
                 self?.poll()
@@ -217,6 +247,9 @@ final class AppModel: ObservableObject {
     func stop() {
         guard isRunning else { return }
         isRunning = false
+        dev.stop()
+        updates.stop()
+        dismissCue()
         monitor?.cancel()
         planTask?.cancel()
         resetQuestions()
@@ -245,6 +278,7 @@ final class AppModel: ObservableObject {
             for provider in stale { live.removeUsage(provider) }
             try? store.saveUsage(live.usage)
         }
+        updatePace()
         refreshVisible()
         needsRepair = installed.filter { !$0.isInstalled(at: $0.location(), bridge: bridge) }
         if claudeUsageEnabled && !Integration.claudeUsageIsInstalled(at: Integration.claude.location(), bridge: bridge) {
@@ -390,6 +424,7 @@ final class AppModel: ObservableObject {
     func toggleHistory() {
         guard !showDemo else { return }
         collectHistory.toggle()
+        if !collectHistory { pace = UsagePace(); try? store.savePace(nil) }
         UserDefaults.standard.set(collectHistory, forKey: "collectHistory")
         resetQuestions()
         refreshHistory()
@@ -438,6 +473,10 @@ final class AppModel: ObservableObject {
         let newFilter = store.projectFilter()
         if filter != newFilter {
             filter = newFilter
+            dev.changeFilter(newFilter)
+            prompt = nil
+            parkedPrompt = nil
+            dismissCue()
             prompts.removeAll()
             resetQuestions()
             codex.projectFilter = filter
@@ -451,6 +490,7 @@ final class AppModel: ObservableObject {
             writeHistory()
         }
         refreshHistory()
+        if selectedTab == .dev { dev.refresh() }
         if installed.contains(.codex), codexLiveEnabled {
             codex.start()
             codex.refreshUsage(force: true)
@@ -460,6 +500,7 @@ final class AppModel: ObservableObject {
     private func updateHistory(_ result: UsageHistory) {
         history = result
         summary = UsageSummary(history: result, period: period)
+        if !showDemo { updatePace() }
     }
 
     private func refreshHistory() {
@@ -678,6 +719,17 @@ final class AppModel: ObservableObject {
     }
 
     func setDemo(_ enabled: Bool) {
+        guard !enabled || !dev.hasJobs else {
+            showNote("Stop managed tasks before entering preview.", isError: true)
+            return
+        }
+        prompt = nil
+        parkedPrompt = nil
+        dismissCue()
+        dev.setDemo(enabled)
+        if isRunning {
+            if enabled { updates.stop() } else { updates.start() }
+        }
         selectedSession = nil
         notice = nil
         failure = nil
@@ -690,6 +742,11 @@ final class AppModel: ObservableObject {
             indexingTask?.cancel()
             indexing = false
             updateHistory(Self.previewHistory())
+        } else if previewOnly {
+            previewOnly = false
+            history = UsageHistory()
+            summary = UsageSummary(history: history, period: period)
+            start(demo: false)
         } else {
             updateHistory(UsageHistory())
             period = UserDefaults.standard.integer(forKey: "period")
@@ -716,8 +773,12 @@ final class AppModel: ObservableObject {
             if event.kind == .reply, !showDemo { notice = nil }
         }
         refreshVisible()
-        if live.usage != usage { try? store.saveUsage(live.usage) }
+        if live.usage != usage {
+            try? store.saveUsage(live.usage)
+            updatePace()
+        }
         if old != live.sessions {
+            dev.updateSessions(live, old: old)
             historyWrite?.cancel()
             historyWrite = Task { [weak self] in
                 do { try await Task.sleep(for: .milliseconds(600)) } catch { return }
@@ -737,6 +798,7 @@ final class AppModel: ObservableObject {
         let now = Date()
         if now.timeIntervalSince(lastHeartbeatCheck) > 1.5 {
             lastHeartbeatCheck = now
+            dev.tick(now: now, visible: expanded && selectedTab == .dev)
             pollQuestions()
             var current = Set<String>()
             let presences = connectedTools.includes(.claude) ? store.channelPresences(now: now) : []
@@ -798,6 +860,17 @@ final class AppModel: ObservableObject {
             visible.apply(overlay, reportedHost: true)
         }
         if activity.sessions != visible.sessions || activity.usage != visible.usage {
+            if activity.sessions != visible.sessions {
+                dev.reconcile(visible)
+                if let cue {
+                    switch cue.target {
+                    case .session(let id):
+                        if ![Phase.finished, .failed].contains(visible.sessions[id]?.phase ?? .idle) { dismissCue() }
+                    case .conflict: if dev.conflicts.isEmpty { dismissCue() }
+                    case .deployment: break
+                    }
+                }
+            }
             activity = visible
             if let key = selectedSession, activity.sessions[key] == nil { selectedSession = nil }
             if let selection, !responses.isEmpty {
@@ -824,7 +897,7 @@ final class AppModel: ObservableObject {
         showNote("Sample request resolved.")
     }
 
-    private func showNote(_ text: String, isError: Bool = false) {
+    func showNote(_ text: String, isError: Bool = false) {
         let id = UUID()
         noticeID = id
         if isError { failure = text; notice = nil } else { notice = text; failure = nil }
@@ -873,11 +946,20 @@ final class AppModel: ObservableObject {
             Event(key: .init(.codex, "sample-question"), kind: .request, date: now.addingTimeInterval(-75),
                   host: .chatgpt, directory: "/Projects/storefront", title: "Check the new product page", request: prompt),
             Event(key: .init(.codex, "sample-codex"), kind: .running, date: now.addingTimeInterval(-195),
-                  host: .chatgpt, directory: "/Projects/OrbitCue", title: "Build the activity panel"),
+                  host: .chatgpt, directory: "/Projects/OrbitCue", title: "Build the activity panel",
+                  work: WorkUpdate(files: ["Sources/Panel.swift", "Tests/PanelTests.swift"])),
             Event(key: .init(.codex, "sample-codex"), kind: .reply, date: now.addingTimeInterval(-190),
                   detail: "The activity grid is ready. I’m checking how it looks on smaller displays."),
             Event(key: .init(.cursor, "sample-cursor"), kind: .running, date: now.addingTimeInterval(-420),
                   host: .cursor, directory: "/Projects/api-gateway", title: "Update integration tests"),
+            Event(key: .init(.claude, "sample-tests"), kind: .finished, date: now.addingTimeInterval(-155),
+                  host: .terminal, directory: "/Projects/storefront", title: "Apply checkout discounts",
+                  work: WorkUpdate(files: ["src/checkout/Cart.tsx", "src/checkout/discount.ts", "src/checkout/Cart.test.tsx"],
+                                   tests: TestOutcome(success: true, count: 24), summary: "Fixed discount rounding at checkout.")),
+            Event(key: .init(.custom, "sample-build"), kind: .failed, date: now.addingTimeInterval(-515),
+                  host: .terminal, directory: "/Projects/OrbitCue", title: "Build OrbitCue", detail: "Exit 1",
+                  work: WorkUpdate.command("swift build", output: "Sources/Panel.swift:42:17: error: cannot find 'panelHeight' in scope\n    height: panelHeight\n            ^",
+                                           exit: 1, folder: "/Projects/OrbitCue", watched: true)),
             Event(key: .init(.copilot, "sample-copilot"), kind: .finished, date: now.addingTimeInterval(-720),
                   host: .vscode, directory: "/Projects/docs-site", title: "Refresh the quickstart"),
             Event(key: .init(.codex, "sample-account"), kind: .usage,
@@ -919,6 +1001,7 @@ final class AppModel: ObservableObject {
 enum IslandTab: String {
     case activity = "Sessions"
     case usage = "Usage"
+    case dev = "Dev"
     case integrations = "Integrations"
 
 }
@@ -930,4 +1013,120 @@ struct IslandLayout: Equatable {
     var notchWidth: CGFloat = 0
     var collapsedWidth: CGFloat = 0
     var shoulder: CGFloat { notchHeight > 0 ? 11 : 0 }
+}
+
+extension AppModel {
+    func navigate(_ tab: IslandTab) {
+        parkPrompt()
+        selectedSession = nil
+        selectedTab = tab
+        if tab == .dev { dev.tick(now: Date(), visible: true) }
+    }
+
+    private func updatePace() {
+        guard collectHistory, isRunning, !showDemo else { return }
+        var copy = pace
+        for provider in [Provider.codex, .claude] {
+            if let value = usage(for: provider), connectedTools.includesUsage(provider) {
+                copy.record(value, for: provider)
+            } else if !connectedTools.includesUsage(provider) { copy.remove(provider) }
+        }
+        guard pace != copy else { return }
+        pace = copy
+        try? store.savePace(copy)
+    }
+
+    func destinations(for draft: PromptDraft) -> [Session] {
+        sessions.filter { session in canMessage(session) && draft.accepts(session) }
+    }
+
+    func beginPrompt(text: String = "", target: SessionKey? = nil, folder: String? = nil,
+                     provider: Provider? = nil, diagnostic: Bool = false) {
+        guard !filter.excludes(folder) else { return }
+        let draft: PromptDraft
+        if text.isEmpty, target == nil, let parkedPrompt {
+            draft = parkedPrompt
+        } else {
+            draft = PromptDraft(text: text, destination: target ?? (diagnostic ? nil : selectedSession), folder: folder,
+                                provider: provider, diagnostic: diagnostic)
+            let live = destinations(for: draft)
+            if draft.destination == nil {
+                if live.count == 1 { draft.destination = live.first?.id }
+            } else if !live.contains(where: { $0.id == draft.destination }) {
+                // Do not silently reroute a targeted message when a chat closes.
+                draft.destination = nil
+            }
+        }
+        parkedPrompt = nil
+        dismissCue()
+        selectedSession = nil
+        prompt = draft
+        requestFocus?()
+    }
+
+    func parkPrompt() {
+        if let prompt {
+            if !prompt.text.isEmpty { parkedPrompt = prompt }
+            self.prompt = nil
+        }
+    }
+
+    func sendPrompt(_ draft: PromptDraft) {
+        guard prompt === draft, let target = destinations(for: draft).first(where: { $0.id == draft.destination }),
+              sendMessage(draft.text, session: target) else { return }
+        prompt = nil
+        parkedPrompt = nil
+        selectedTab = .activity
+        selectedSession = target.id
+    }
+
+    func reviewChanges(for folder: String) {
+        navigate(.dev)
+        dev.review(folder: folder)
+        requestFocus?()
+    }
+
+    func announce(_ event: IslandCue) {
+        guard dev.completionAlerts, !showDemo, !expanded else { return }
+        dismissCue()
+        cue = event
+        if case .session(let id) = event.target, let finished = activity.sessions[id] {
+            dev.prepareCompletion(finished)
+            if finished.work.diagnostic == nil { dev.refreshServers() }
+        }
+        cueTimeout = Task { [weak self] in
+            var ticks = 0
+            while !Task.isCancelled, self?.cue?.id == event.id {
+                do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
+                if self?.cueHovered == false { ticks += 1 }
+                if ticks >= 12 { break }
+            }
+            if self?.cue?.id == event.id { self?.dismissCue() }
+        }
+    }
+
+    func dismissCue() {
+        dev.clearCompletionDelta()
+        cueTimeout?.cancel()
+        cueTimeout = nil
+        cueHovered = false
+        if cue != nil { cue = nil }
+    }
+
+    func showCue(_ cue: IslandCue) {
+        dismissCue()
+        switch cue.target {
+        case .session(let id):
+            navigate(.activity)
+            if activity.sessions[id] != nil { selectedSession = id }
+        case .conflict:
+            navigate(.dev)
+            dev.overview()
+        case .deployment(let id):
+            navigate(.dev)
+            if let project = dev.data.projects.first(where: { $0.id == id }), dev.project?.id != id { dev.select(project) }
+            dev.page = .deployments
+        }
+        requestFocus?()
+    }
 }

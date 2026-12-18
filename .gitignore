@@ -38,6 +38,9 @@ xcuserdata/
 *.ips
 recent.json
 usage.json
+developer.json
+pace.json
+question-receiver.json
 excluded-projects.txt
 Codex Shared Profile/
 *.app/

@@ -8,7 +8,9 @@ struct IslandView: View {
 
     var body: some View {
         Group {
-            if model.expanded { expanded } else { collapsed }
+            if model.expanded { expanded }
+            else if let cue = model.cue { banner(cue) }
+            else { collapsed }
         }
         .foregroundStyle(Palette.primary)
         .font(.system(size: 13))
@@ -59,19 +61,34 @@ struct IslandView: View {
             .contentShape(Rectangle())
     }
 
+    private func banner(_ cue: IslandCue) -> some View {
+        VStack(spacing: 0) {
+            if model.layout.notchHeight > 0 { indicators }
+            CompletionBanner(model: model, cue: cue)
+        }
+        .frame(width: model.layout.width - 2 * model.layout.shoulder, height: model.layout.height)
+        .padding(.horizontal, model.layout.shoulder)
+        .background(.black)
+        .clipShape(IslandContour(shoulder: model.layout.shoulder, radius: 24,
+                                 capWidth: model.layout.collapsedWidth, capHeight: model.layout.notchHeight))
+    }
+
     private var expanded: some View {
         let shape = IslandContour(shoulder: model.layout.shoulder, radius: 27,
                                   capWidth: model.layout.collapsedWidth, capHeight: model.layout.notchHeight)
         return VStack(spacing: 0) {
             if model.layout.notchHeight > 0 { indicators.allowsHitTesting(false) }
             header
-            if let session = model.selection {
+            if let prompt = model.prompt {
+                QuickPromptView(model: model, draft: prompt).id(prompt.id)
+            } else if let session = model.selection {
                 SessionDetail(model: model, session: session, close: close)
                     .id(session.id)
             } else {
                 switch model.selectedTab {
                 case .usage: UsageDashboard(model: model)
                 case .activity: SessionsView(model: model, close: close)
+                case .dev: DeveloperView(model: model, hub: model.dev)
                 case .integrations: IntegrationsView(model: model)
                 }
             }
@@ -99,7 +116,12 @@ struct IslandView: View {
 
     private var header: some View {
         HStack(spacing: 0) {
-            if model.selectedTab == .integrations {
+            if let prompt = model.prompt {
+                Button { model.parkPrompt() } label: {
+                    Label(prompt.isDiagnostic ? "Review error report" : "Quick prompt", systemImage: "chevron.left")
+                        .font(.system(size: 14, weight: .semibold)).frame(height: 36).contentShape(Rectangle())
+                }.buttonStyle(PressStyle()).accessibilityLabel("Back from quick prompt")
+            } else if model.selectedTab == .integrations {
                 Button { model.leaveIntegrations() } label: {
                     HStack(spacing: 6) {
                         Image(systemName: "chevron.left").font(.system(size: 11, weight: .bold))
@@ -112,13 +134,14 @@ struct IslandView: View {
                 HStack(spacing: 1) {
                     tab(.usage)
                     tab(.activity)
+                    tab(.dev)
                 }
                 .padding(2)
                 .background(Color(white: 0.075), in: Capsule())
             }
             Spacer(minLength: 0)
             HStack(spacing: 5) {
-                if model.selectedTab == .usage && model.selection == nil && !model.needsSetup {
+                if model.prompt == nil && model.selectedTab == .usage && model.selection == nil && !model.needsSetup {
                     Menu {
                         ForEach([7, 30, 90], id: \.self) { days in
                             Button {
@@ -143,7 +166,12 @@ struct IslandView: View {
                     .padding(.horizontal, 3)
                     .accessibilityLabel("History period, \(model.period) days")
                 }
-                if model.selectedTab != .integrations {
+                if model.prompt != nil {
+                    IconAction(symbol: "trash", label: "Discard prompt", hitSize: 34) { model.prompt = nil }
+                } else if model.selectedTab != .integrations {
+                    IconAction(symbol: "square.and.pencil", label: "Quick prompt", hitSize: 34) {
+                        model.beginPrompt()
+                    }
                     IconAction(symbol: "gearshape", label: "Integrations", hitSize: 34) {
                         model.selectedSession = nil
                         model.selectedTab = .integrations
@@ -165,8 +193,7 @@ struct IslandView: View {
     private func tab(_ tab: IslandTab) -> some View {
         let selected = model.selectedTab == tab
         return Button {
-            model.selectedSession = nil
-            model.selectedTab = tab
+            model.navigate(tab)
         } label: {
             HStack(spacing: 5) {
                 Text(tab.rawValue)

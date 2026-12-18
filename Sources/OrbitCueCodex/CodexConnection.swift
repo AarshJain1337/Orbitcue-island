@@ -39,6 +39,7 @@ package final class CodexConnection {
     private var excluded: Set<String> = []
     private var didRead: [String: Date] = [:]
     private var kinds: [SessionKey: AgentHost] = [:]
+    private var folders: [SessionKey: String] = [:]
     private var statuses: [SessionKey: String] = [:]
     private var generation = UUID()
     private var triedDefault = false
@@ -177,6 +178,7 @@ package final class CodexConnection {
         onAccountActivity?(nil)
         onHookReviewCount?(nil)
         kinds.removeAll()
+        folders.removeAll()
         statuses.removeAll()
         onStatus?(false)
         onDisconnect?()
@@ -371,8 +373,13 @@ package final class CodexConnection {
             readThreads[id] = nil
             statuses[key] = "active"
             turns[key] = (params["turn"] as? [String: Any])?["id"] as? String
-            emit(.running, key)
+            onEvent?(Event(key: key, kind: .running, host: kinds[key], work: WorkUpdate(newTurn: true)))
         case "item/completed":
+            if let item = params["item"] as? [String: Any], let folder = folders[key],
+               var update = WorkUpdate.codex(item, folder: folder) {
+                update.files.removeAll { projectFilter.excludes(folder + "/" + $0) }
+                onEvent?(Event(key: key, kind: .work, host: kinds[key], directory: folder, work: update))
+            }
             if requestedReplies.contains(key), let item = params["item"] as? [String: Any],
                item["type"] as? String == "agentMessage", item["phase"] as? String != "commentary",
                let text = item["text"] as? String, !text.isEmpty {
@@ -417,6 +424,7 @@ package final class CodexConnection {
             emit(.end, key)
         }
         kinds[key] = nil
+        folders[key] = nil
     }
 
     private func readThread(_ id: String) {
@@ -474,6 +482,7 @@ package final class CodexConnection {
         let key = SessionKey(.codex, id)
         let source = thread["source"] as? String ?? ""
         let origin = thread["originator"] as? String ?? ""
+        if let cwd = thread["cwd"] as? String, cwd.hasPrefix("/") { folders[key] = cwd }
         let hint = origin.lowercased()
         if Adapters.codexDesktopSource(origin) { kinds[key] = .chatgpt }
         else if hint.contains("vscode") || source == "vscode" { kinds[key] = .vscode }

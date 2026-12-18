@@ -175,7 +175,7 @@ public struct ClaudeAction: Codable {
 public struct Event: Codable, Hashable {
     public enum Kind: String, Codable {
         case start, running, waiting, finished, interrupted, failed, end, request, resolved, usage
-        case channelConnected, channelDisconnected, nativeResolution, reply
+        case channelConnected, channelDisconnected, nativeResolution, reply, work
     }
 
     public let version: Int
@@ -191,10 +191,11 @@ public struct Event: Codable, Hashable {
     public var requestID: String?
     public var connection: String?
     public var usage: Usage?
+    public var work: WorkUpdate?
 
     public init(key: SessionKey, kind: Kind, date: Date = Date(), host: AgentHost? = nil, directory: String? = nil,
                 title: String? = nil, detail: String? = nil, request: PendingRequest? = nil,
-                requestID: String? = nil, connection: String? = nil, usage: Usage? = nil) {
+                requestID: String? = nil, connection: String? = nil, usage: Usage? = nil, work: WorkUpdate? = nil) {
         version = 1
         id = UUID()
         self.key = key
@@ -208,6 +209,7 @@ public struct Event: Codable, Hashable {
         self.requestID = requestID
         self.connection = connection
         self.usage = usage
+        self.work = work
     }
 
     public static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }
@@ -226,6 +228,7 @@ public struct Session: Identifiable, Equatable {
     public var updated: Date
     public var requests: [PendingRequest] = []
     public var channel: String?
+    public var work = TurnActivity()
     public var project: String {
         let folder = directory.map { URL(fileURLWithPath: $0).lastPathComponent }
         return folder.flatMap { $0.isEmpty || $0 == "/" ? nil : $0 } ?? title ?? id.provider.title
@@ -346,8 +349,15 @@ public struct Activity {
         }
         if let directory = event.directory, directory.hasPrefix("/") { session.directory = directory }
         if let title = event.title, !title.isEmpty { session.title = title }
+        if event.kind == .running,
+           ![.running, .waiting].contains(session.phase) || session.work.started == nil ||
+            (event.work?.newTurn == true && event.date.timeIntervalSince(session.work.started ?? .distantPast) > 2) {
+            session.work.begin(event.date)
+            session.reply = nil
+        }
+        if let work = event.work { session.work.add(work, directory: session.directory) }
         switch event.kind {
-        case .start: break
+        case .start, .work: break
         case .running:
             if session.phase != .waiting || session.requests.isEmpty {
                 session.phase = .running

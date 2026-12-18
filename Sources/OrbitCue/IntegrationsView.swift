@@ -39,6 +39,7 @@ struct IntegrationsView: View {
                     }
                 }.padding(13).surface()
                 preferences
+                if !model.showDemo { UpdateControls(updates: model.updates) }
                 HStack(alignment: .firstTextBaseline) {
                     VStack(alignment: .leading, spacing: 5) {
                         Text("OrbitCue " + (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""))
@@ -169,6 +170,23 @@ struct IntegrationsView: View {
         VStack(alignment: .leading, spacing: 10) {
             setting("Open on hover") {
                 toggle("Open on hover", isOn: model.hoverEnabled) { model.hoverEnabled.toggle() }
+            }
+            divider
+            setting("Completion alerts", subtitle: "Briefly show results, failed checks and overlapping edits.") {
+                toggle("Completion alerts", isOn: model.dev.completionAlerts) {
+                    model.dev.completionAlerts.toggle()
+                    UserDefaults.standard.set(model.dev.completionAlerts, forKey: "completionAlerts")
+                }
+            }
+            divider
+            setting("Quick prompt", subtitle: model.dev.shortcutError
+                    ? "This shortcut is unavailable. Choose a different one." : "Send to a connected session from any app.") {
+                Picker("Quick prompt shortcut", selection: Binding(get: { model.dev.shortcut }, set: {
+                    model.dev.shortcut = $0
+                    UserDefaults.standard.set($0.rawValue, forKey: "promptShortcut")
+                })) {
+                    ForEach(PromptShortcut.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }.labelsHidden().frame(width: 132).disabled(model.showDemo)
             }
             divider
             setting("Local usage history", subtitle: "Build charts from token records in connected Codex and Claude logs on this Mac.") {

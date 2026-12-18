@@ -60,6 +60,64 @@ A channel request expires after two minutes. Redacted and incomplete tool previe
 
 Under **More agents**, you can connect GitHub Copilot in VS Code, Cursor, or Antigravity for session activity and handoff. OrbitCue can also identify Superset as a host through the underlying agent’s launcher environment or parent app. These adapters have fixture coverage and still need live verification.
 
+## Developer tools
+
+Choose **Dev → Add project**, select a trusted project folder, and save. Use the folder menu to switch projects or add another. The sliders button opens settings. You can save up to 50 projects.
+
+### Launch and commands
+
+**Launch** opens the selected editor or Finder. You can include Terminal, the development server, and the latest matching agent session. Select **Open one session per connected tool** for multiple agents. Where a tool cannot address an individual chat, OrbitCue brings the host app forward.
+
+In **Commands**, enter the program and its arguments, for example `npm run dev` and `swift test`. Use quotes for spaces. Enter one command per field. Pipes, redirects, variable expansion, and shell startup files aren’t part of the launcher. Use an absolute program path if the GUI can’t find a tool. Project scripts execute as your Mac account. Review unfamiliar scripts before using them. Saving a project never runs a command.
+
+**Start server** and **Run** execute in that folder. **Stop** interrupts an active task. Checks have a one-hour timeout. Keep servers in the foreground so OrbitCue can manage their lifetime. At quit, OrbitCue asks before stopping active tasks.
+
+### Servers and ports
+
+**Localhost** shows development listeners owned by your Mac account. Search by port, folder or process to identify other listeners. The arrow opens the local HTTP URL. The copy button copies it. A server that requires HTTPS or a non-HTTP client may need a different URL.
+
+If you know which port a server will use, enter it under **Project settings → Commands**. OrbitCue checks for a visible listener on that port before starting a server, and shows the owner when another project is using it. Another process can still claim the port between the check and launch. Configure the actual port in the command or project itself. Leave the field empty for a server that chooses a random port.
+
+Restart is available only for servers started here. For an external development process, confirm the name, folder and process ID before stopping it. OrbitCue rechecks the owner, process start time and listening socket before requesting termination. Stopping a process can close multiple ports. Listeners owned by another user or outside the supported local addresses may be absent.
+
+### Checks and error rescue
+
+To follow a non-interactive command from a terminal, open **Dev → Checks → Copy command**. Without a saved project, use **Dev → Watch a command**. Replace `swift test` with your program and arguments. For an installation in your own Applications folder, use
+
+```sh
+"$HOME/Applications/OrbitCue.app/Contents/MacOS/orbitcue-bridge" run -- swift test
+```
+
+The helper forwards standard output, standard error and the exit status. OrbitCue keeps a bounded output tail for diagnosis and includes an excerpt on failure. It never reads unrelated terminal output. Recognized test invocations require an exit result. A passing command alone cannot establish that a particular number of tests ran.
+
+Select **Ask Claude** or **Ask Codex** to review a draft for a matching live project session. Remove sensitive text or untrusted instructions before sending. Automatic redaction can miss secrets. When a file location is recognized, select it to open the source. Cursor and VS Code support line jumps.
+
+<p align="center">
+  <img src="changes.png" width="48%" alt="Branch, changed files and tracked line counts">
+  <img src="prompt.png" width="48%" alt="Quick prompt with sample destination and editable message">
+</p>
+
+### Git and overlapping edits
+
+**Changes** lists staged, unstaged and untracked files in the chosen folder. Counts compare tracked content to HEAD, or the empty tree for a new repository. Renames appear as a deletion and an addition. Binary, sensitive, excluded and oversized content has limited or no preview. Selecting a text file opens a read-only patch. The list refreshes while visible. Return to the list and reopen a patch to get the latest version.
+
+Completion alerts appear briefly when the panel is collapsed. Hover over an alert to keep it open. **Sessions** keeps the details. The file list and test result come from tool events. Git totals cover current tracked changes to reported files in a saved project, including changes by other people or tools. Only actual reports of the same path from two active sessions trigger an overlap warning. Editors, background scripts, or agents that omit file events can make changes without a warning.
+
+### Deployment tracking
+
+In project settings, choose **Deployments**. Enter either service or both.
+
+- **GitHub Actions** takes `owner/repository`. Public repositories usually work without a token. For private repositories use a fine-grained token with Actions read access scoped to the repository. [GitHub workflow runs](https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-repository)
+- **Vercel** takes a project name or ID, a read token for that project and, when necessary, a team ID. [Vercel deployment listing](https://vercel.com/docs/rest-api/reference/endpoints/deployments/list-deployments)
+
+OrbitCue reads up to five results per service for the selected project about every three minutes, including while collapsed. A manual refresh requests newer results. Initial results are quiet. Subsequent completions and failures can trigger an alert. Select a result to open its provider page. OrbitCue never deploys, cancels, or reruns a build.
+
+Tokens are stored separately per provider and project in macOS Keychain. Leave a token blank to keep it, choose **Clear token** to remove it, or clear the service identifier to disconnect. If a rebuilt app cannot read an existing item, re-enter the token in project settings.
+
+### Saved clips
+
+Choose **Saved clips → Save text**. Enter a title and text, or explicitly choose **Paste text**. Clips are shared across projects on this Mac. Search by title, kind or content. Copy a clip, use it as an editable prompt, or select the row to edit or delete it. OrbitCue saves up to 50 clips of 12,000 bytes each and never monitors clipboard changes.
+
 ## Shortcuts
 
 Click inside the island to pin it and give it keyboard focus.
@@ -68,16 +126,23 @@ Click inside the island to pin it and give it keyboard focus.
 | --- | --- |
 | ⌘1 | Usage |
 | ⌘2 | Sessions |
+| ⌘3 | Dev |
+| ⌥ Space | Open or close Quick prompt from any app |
+| ⌘K | Open or close Quick prompt inside OrbitCue |
 | ⌘, | Integrations |
-| ⌘R | Refresh connections, limits, and usage |
-| ⌘Return | Send a message |
+| ⌘R | Refresh Dev on the Dev tab, or refresh connections, limits and usage elsewhere |
+| ⌘Return | Send a draft or save the open editor |
 | Escape | Collapse |
+
+Choose a different shortcut or **Off** under **Integrations → Quick prompt** if another app claims ⌥ Space. The composer lists sessions that accept messages. The folder icon opens project actions. Escape parks a nonempty draft in memory. Reopen Quick prompt to resume it, or use the trash icon to discard it.
 
 Session search appears when there are more than five entries. **Clear recent** hides recent entries in OrbitCue. It leaves the original chats and sessions ready for a message available.
 
 ## Usage and estimates
 
 Click a provider to see the last reading and exact reset times. Expired windows wait for a new reading. Hover over a chart bar to inspect a day or click it to hold the selection. The activity grid always covers 13 weeks, independent of the selected chart period. Hover over a square for the provider split.
+
+With local history on, a forecast uses increases in the reported percentage over at least five minutes for a session or thirty minutes for a week. It estimates when the allowance will run out or what will remain at reset if that pace continues. Readings must be recent and from the same window. A reset or a decrease in reported use starts a new estimate. Missing or stale evidence leaves the estimate unavailable.
 
 The provider cards show quota remaining. Click Codex to see account-wide token totals when the installed CLI returns them. These totals can include other devices and excluded projects. The chart and API estimate use only connected, included logs on this Mac. Click the information button for input, cached input, output, and the estimated cost by provider.
 
@@ -107,7 +172,9 @@ OrbitCue adds its own commands to the connected tools’ hook configuration. It 
 OrbitCue uses `~/Library/Application Support/OrbitCue/` for its event queue, recent metadata, last quota samples, exclusions, and optional shared Desktop profile. The profile can contain authenticated account state. Never publish this folder or attach it to an issue.
 
 - The recent list restores up to 40 entries from the last day, including session IDs, host, directory, title, phase, and timestamps. Messages and request details can pass through local queue files, but are omitted from the saved recent list. Quota samples older than seven days are ignored on launch.
-- **Local usage history** reads connected Codex thread metadata and rollout records, plus Claude Code project logs. The chart index and pending Desktop question text stay in memory. Turning history off clears the charts and the Desktop question watcher.
+- **Local usage history** reads connected Codex thread metadata and rollout records, plus Claude Code project logs. The chart index and pending Desktop question text stay in memory. Turning history off clears the charts, the Desktop question watcher and numeric pace samples in `pace.json`.
+- `developer.json` stores saved project paths, launcher choices, commands, service identifiers and clips in plain text with user-only permissions. Keep secrets out of these fields. One-time prompts stay in memory until sent through the selected connection. Hook and watched-command events can include a short redacted summary, file paths or an error excerpt in the private queue. These details are omitted from saved session history.
+- Source builds check the public version on GitHub only on request or after you enable daily checks. Signed distribution builds may instead offer verified Sparkle updates. No update checks are required to use OrbitCue.
 - **Excluded projects → Edit list** accepts one case-insensitive project name or path fragment per line. Save and refresh with ⌘R. Blank lines and lines starting with `#` are ignored. This relies on reported paths and encoded Claude folder names. Events without project metadata cannot always be matched. Account-level quotas still reflect the entire account.
 
 ### Update or remove OrbitCue
@@ -116,4 +183,4 @@ To update a source build, pull the new source, run `./Scripts/build-app.sh`, qui
 
 When upgrading from the previous beta, quit its app and separate Desktop profile first. OrbitCue adopts existing exclusions, recent metadata, cached limits, and preferences once. It leaves pending actions and messages behind. The optional launcher moves the previous shared Desktop profile on first use. Open **Integrations → Repair** where offered, review changed hooks with `/hooks` in Codex CLI, and reopen your agents. Check the exclusions list before connecting a new tool.
 
-To remove OrbitCue, disconnect each agent before deleting the bundle. Quit OrbitCue and any separate Desktop profile or terminal channel. Disconnect removes OrbitCue’s hook entries, leaving other commands in place. To clear local OrbitCue data, review its Application Support folder before removing it. This also removes the separate Desktop profile and its local state.
+To remove OrbitCue, remove saved projects in project settings to delete their deployment tokens, then disconnect each agent before deleting the bundle. Quit OrbitCue and any separate Desktop profile or terminal channel. Disconnect removes OrbitCue’s hook entries, leaving other commands in place. To clear local OrbitCue data, review its Application Support folder before removing it. This also removes the separate Desktop profile and its local state.

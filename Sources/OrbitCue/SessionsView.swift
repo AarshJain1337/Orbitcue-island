@@ -37,6 +37,9 @@ struct SessionsView: View {
                     TimelineView(.periodic(from: .now, by: 15)) { context in
                         VStack(spacing: 10) {
                             section("Needs you", entries: matching(model.waiting), now: context.date, tint: Palette.amber)
+                            if search.isEmpty && !model.dev.conflicts.isEmpty {
+                                ConflictCard(model: model, conflicts: model.dev.conflicts)
+                            }
                             section("Running", entries: matching(model.running), now: context.date, tint: Palette.mint)
                             section("Ready to message", entries: matching(model.ready), now: context.date, tint: Palette.codex)
                             section("Recent", entries: matching(model.recent), now: context.date, recent: true)
@@ -104,6 +107,13 @@ struct SessionsView: View {
     private func caption(_ session: Session) -> String {
         if let detail = session.detail, session.phase == .waiting {
             return Display.source(session) + " · " + (session.requests.first?.questions.first?.title ?? detail)
+        }
+        if let command = session.work.taskLabel {
+            return [session.project, command, session.work.tests?.label ?? session.detail].compactMap { $0 }.joined(separator: " · ")
+        }
+        if session.work.tests != nil || session.work.fileLabel != nil {
+            return [Display.source(session), session.project, session.work.fileLabel, session.work.tests?.label]
+                .compactMap { $0 }.joined(separator: " · ")
         }
         if let title = session.title, title != session.project { return Display.source(session) + " · " + session.project }
         return Display.source(session) + " · " + String(session.id.id.suffix(6))
@@ -175,6 +185,7 @@ struct SessionDetail: View {
                         }
                         .font(.system(size: 12, weight: .medium)).padding(13).surface(radius: 13)
                     }
+                    if session.requests.isEmpty { TurnInspector(model: model, session: session) }
                     if let text = session.reply {
                         VStack(alignment: .leading, spacing: 7) {
                             HStack {

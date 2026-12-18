@@ -43,7 +43,7 @@ struct UsageDashboard: View {
                         }
                     }
                     if let provider = selectedQuota, let usage = model.usage(for: provider) {
-                        ResetDetails(provider: provider, reading: usage,
+                        ResetDetails(provider: provider, reading: usage, pace: model.showDemo ? nil : model.pace,
                                      account: provider == .codex && !model.showDemo ? model.codexAccount : nil)
                     }
                     HStack(spacing: 9) {
@@ -122,12 +122,13 @@ private struct Welcome: View {
                 ProviderIcon(provider: .claude, size: 24)
                 ProviderIcon(provider: .codex, size: 24)
             }
-            Text("Connect your coding agents")
+            Text("Start with a project or an agent")
                 .font(.system(size: 23, weight: .semibold)).tracking(-0.5)
-            Text("See active sessions, check plan limits and review requests from the notch.")
+            Text("Connect an agent for replies and limits, or open Dev for local servers, checks and Git changes.")
                 .font(.system(size: 14)).foregroundStyle(Palette.secondary)
             HStack(spacing: 8) {
-                Button("Choose tools") { model.selectedTab = .integrations }.buttonStyle(IslandButton(primary: true))
+                Button("Connect agents") { model.navigate(.integrations) }.buttonStyle(IslandButton(primary: true))
+                Button("Open Dev") { model.navigate(.dev) }.buttonStyle(IslandButton())
                 Button("Try a preview") { model.setDemo(true) }.buttonStyle(IslandButton())
             }
         }
@@ -284,6 +285,7 @@ private struct LimitMeter: View {
 private struct ResetDetails: View {
     let provider: Provider
     let reading: Usage
+    let pace: UsagePace?
     let account: CodexAccountActivity?
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -299,6 +301,16 @@ private struct ResetDetails: View {
                     Spacer()
                     Text(limit.reset.map { $0 > Date() ? $0.formatted(date: .abbreviated, time: .shortened) : "Awaiting update" } ?? "Time unavailable")
                         .monospacedDigit()
+                }
+                if let pace, let estimate = pace.projection(for: provider, limit: limit) {
+                    let remaining = Int(estimate.leftAtReset.rounded())
+                    let result = estimate.depletion.map { "May run out in " + Display.reset($0.timeIntervalSinceNow) }
+                        ?? "About \(remaining)% left at reset"
+                    Text(result + " · pace over " + Display.reset(estimate.span))
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(estimate.depletion == nil ? Palette.mint : Palette.amber)
+                } else if pace != nil && limit.used < 100 && (limit.reset ?? .distantPast) > Date() {
+                    Text("Forecast needs more recent usage.").font(.system(size: 11)).foregroundStyle(Palette.secondary)
                 }
             }
             if let account {

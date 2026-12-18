@@ -63,7 +63,8 @@ public enum Adapters {
         default: return nil
         }
         return Event(key: SessionKey(provider, session), kind: kind, host: host, directory: directory,
-                     title: string(input, ["session_name", "sessionName", "title"]), detail: detail)
+                     title: string(input, ["session_name", "sessionName", "title"]), detail: detail,
+                     work: WorkUpdate.hook(name, input: input, directory: directory))
     }
 
     public static func claudeStatus(_ input: [String: Any]) -> Event? {

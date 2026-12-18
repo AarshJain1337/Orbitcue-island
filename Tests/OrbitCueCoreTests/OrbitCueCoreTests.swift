@@ -256,6 +256,21 @@ struct RunChecks {
         try await checks.testDesktopQuestions()
         try await checks.testUsageIndexFixtures()
         try await checks.testCodexConnection()
-        print("23 OrbitCue checks passed")
+        try checks.testDeveloperData()
+        try checks.testDiagnostics()
+        try checks.testPace()
+        try checks.testRealGitAndCommands()
+        try checks.testTurnActivityAndConflicts()
+        checks.testTestEvidence()
+        try checks.testDeploymentReads()
+        checks.testVersionRules()
+        print("31 OrbitCue checks passed")
+        if CommandLine.arguments.contains("--public-project") {
+            try await checks.testPublicProjectReads()
+        }
+        if CommandLine.arguments.contains("--local-server") {
+            try await checks.testLocalListener()
+            print("Localhost listener, stale owner, exclusion and stop checks passed")
+        }
     }
 }

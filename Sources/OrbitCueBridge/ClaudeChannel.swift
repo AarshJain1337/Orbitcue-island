@@ -50,7 +50,7 @@ final class ClaudeChannel {
             let protocolVersion = params["protocolVersion"] as? String ?? "2025-11-25"
             write(["id": id, "result": [
                 "protocolVersion": protocolVersion,
-                "serverInfo": ["name": "orbitcue", "version": "0.2.1"],
+                "serverInfo": ["name": "orbitcue", "version": "0.3.0"],
                 "capabilities": ["experimental": ["claude/channel": [:], "claude/channel/permission": [:]],
                                  "tools": [:]],
                 "instructions": "Messages from orbitcue are explicit text from the user. Use orbitcue_reply to reply to the latest OrbitCue message when it is helpful."
