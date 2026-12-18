@@ -2,18 +2,18 @@
 import PackageDescription
 
 let package = Package(
-    name: "NovaIsland",
+    name: "OrbitCue",
     platforms: [.macOS(.v14)],
     products: [
-        .executable(name: "NovaIsland", targets: ["NovaIsland"]),
-        .executable(name: "nova-bridge", targets: ["NovaBridge"]),
-        .executable(name: "nova-checks", targets: ["NovaCoreTests"])
+        .executable(name: "OrbitCue", targets: ["OrbitCue"]),
+        .executable(name: "orbitcue-bridge", targets: ["OrbitCueBridge"]),
+        .executable(name: "orbitcue-checks", targets: ["OrbitCueCoreTests"])
     ],
     targets: [
-        .target(name: "NovaCore"),
-        .target(name: "NovaCodex", dependencies: ["NovaCore"]),
-        .executableTarget(name: "NovaIsland", dependencies: ["NovaCore", "NovaCodex"]),
-        .executableTarget(name: "NovaBridge", dependencies: ["NovaCore"]),
-        .executableTarget(name: "NovaCoreTests", dependencies: ["NovaCore", "NovaCodex"], path: "Tests/NovaCoreTests")
+        .target(name: "OrbitCueCore"),
+        .target(name: "OrbitCueCodex", dependencies: ["OrbitCueCore"]),
+        .executableTarget(name: "OrbitCue", dependencies: ["OrbitCueCore", "OrbitCueCodex"]),
+        .executableTarget(name: "OrbitCueBridge", dependencies: ["OrbitCueCore"]),
+        .executableTarget(name: "OrbitCueCoreTests", dependencies: ["OrbitCueCore", "OrbitCueCodex"], path: "Tests/OrbitCueCoreTests")
     ]
 )

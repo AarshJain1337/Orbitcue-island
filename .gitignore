@@ -16,6 +16,7 @@ xcuserdata/
 .claude/
 .cursor/
 .vscode/
+*.orbitcue-backup
 *.nova-backup
 *.key
 *.pem

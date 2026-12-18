@@ -15,10 +15,10 @@ def run(bridge, root):
     data = root / "data"
     environment = {
         "PATH": "/bin:/usr/bin",
-        "NOVA_ISLAND_DATA": str(data),
+        "ORBITCUE_DATA": str(data),
         "CODEX_HOME": str(root / "codex"),
         "CLAUDE_CONFIG_DIR": str(root / "claude"),
-        "NOVA_HOST": "terminal",
+        "ORBITCUE_HOST": "terminal",
     }
     session = str(uuid.uuid4())
 
@@ -33,6 +33,7 @@ def run(bridge, root):
         while time.monotonic() < deadline:
             for path in (data / "inbox").glob("*.json"):
                 item = json.loads(path.read_bytes())
+                assert path.stat().st_mode & 0o077 == 0
                 if item["kind"] == kind:
                     path.unlink()
                     return item
@@ -43,7 +44,9 @@ def run(bridge, root):
     hooks = json.loads((root / "codex" / "hooks.json").read_bytes())
     assert len(hooks["hooks"]) == 7
     settings = json.loads((root / "claude" / "settings.json").read_bytes())
-    assert settings["statusLine"]["command"].startswith("NOVA_ISLAND_STATUS=1 ")
+    assert settings["statusLine"]["command"].startswith("ORBITCUE_STATUS=1 ")
+    questions_hook = settings["hooks"]["PreToolUse"][0]
+    assert questions_hook["matcher"] == "AskUserQuestion" and questions_hook["hooks"][0]["timeout"] > 110
     assert command("hook", "codex", "UserPromptSubmit",
                    payload={"session_id": session, "cwd": str(root), "prompt": "keep-private"}) == b""
     status = event("running")
@@ -51,8 +54,76 @@ def run(bridge, root):
     assert "keep-private" not in json.dumps(status)
     assert command("status", "--", "cat", payload={"session_id": session}) == json.dumps({"session_id": session}).encode()
     assert event("usage")["key"]["provider"] == "claude"
+    assert {"StopFailure", "Interrupt"} <= set(settings["hooks"])
+    assert command("hook", "claude", "StopFailure", payload={
+        "cwd": str(root), "session_id": session, "error": "rate_limit",
+        "error_details": "sensitive message", "last_assistant_message": "sensitive response",
+    }) == b""
+    failed = event("failed")
+    assert failed["detail"] == "Usage limit reached" and "sensitive" not in json.dumps(failed)
+    assert command("hook", "claude", "Interrupt", payload={"cwd": str(root), "session_id": session}) == b""
+    assert event("interrupted")["key"]["id"] == session
     for directory in (data, data / "inbox", data / "outbox", data / "channels"):
         assert directory.stat().st_mode & 0o077 == 0
+
+    payload = {"session_id": session, "cwd": str(root), "tool_name": "AskUserQuestion", "tool_input": {
+        "questions": [
+            {"question": "Which branch?", "options": [{"label": "Main", "description": "Base"}, {"label": "Test"}]},
+            {"question": "Run which checks?", "multiSelect": True, "options": [{"label": "UI"}, {"label": "Unit"}]},
+        ]
+    }}
+    receiver = data / "question-receiver.json"
+    assert command("question", payload=payload) == b""
+    receiver.write_text(json.dumps(time.time() - 978307200 - 10))
+    assert command("question", payload=payload) == b""
+    receiver.write_text(json.dumps(time.time() - 978307200))
+    assert command("question", payload=dict(payload, tool_name="Bash")) == b""
+    assert command("question", payload=dict(payload, cursor_version="1")) == b""
+    hidden = dict(payload, tool_input={"questions": [dict(payload["tool_input"]["questions"][0], isSecret=True)]})
+    assert command("question", payload=hidden) == b""
+    exclusions = data / "excluded-projects.txt"
+    exclusions.write_text(str(root))
+    assert command("question", payload=payload) == b""
+    exclusions.unlink()
+    assert not list((data / "inbox").glob("*.json"))
+
+    for kind in ("answers", "handoff", "disconnect"):
+        receiver.write_text(json.dumps(time.time() - 978307200))
+        with subprocess.Popen([bridge, "question"], cwd=root, env=environment, stdin=subprocess.PIPE,
+                              stdout=subprocess.PIPE) as hook:
+            hook.stdin.write(json.dumps(payload).encode())
+            hook.stdin.close()
+            request = event("request")["request"]
+            assert request["route"] == "claudeQuestion"
+            assert request["questions"][0]["descriptions"]["Main"] == "Base"
+            assert request["questions"][1]["multiple"]
+            ticket = request["id"]
+
+            def respond(owner, request_id, action):
+                value = {"session": owner, "connection": ticket, "request": request_id, "kind": action,
+                         "answers": {"0": "Feature", "1": "UI\u001fUnit"}, "date": time.time() - 978307200}
+                scratch = root / "pending"
+                scratch.write_text(json.dumps(value))
+                scratch.rename(data / "outbox" / (ticket + "-" + str(uuid.uuid4()) + ".json"))
+
+            respond("wrong-session", ticket, "answers")
+            respond(session, "wrong-request", "answers")
+            respond(session, ticket, "allow")
+            assert not select.select([hook.stdout], [], [], 0.25)[0], "Accepted a mismatched action"
+            if kind == "disconnect":
+                receiver.unlink()
+            else:
+                respond(session, ticket, kind)
+            assert hook.wait(timeout=3) == 0
+            output = hook.stdout.read()
+            if kind == "answers":
+                answer = json.loads(output)["hookSpecificOutput"]
+                assert answer["permissionDecision"] == "allow" and answer["hookEventName"] == "PreToolUse"
+                assert answer["updatedInput"]["questions"] == payload["tool_input"]["questions"]
+                assert answer["updatedInput"]["answers"] == {"Which branch?": "Feature", "Run which checks?": "UI, Unit"}
+            else:
+                assert output == b""
+            assert event("resolved")["requestID"] == ticket
 
     channel = subprocess.Popen([bridge, "channel", session], cwd=root, env=environment,
                                stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0)
@@ -90,10 +161,10 @@ def run(bridge, root):
         message = read()
         assert message["method"] == "notifications/claude/channel"
         assert message["params"]["content"] == "check"
-        send("tools/call", {"name": "nova_reply", "arguments": {"text": "reply"}}, 2)
+        send("tools/call", {"name": "orbitcue_reply", "arguments": {"text": "reply"}}, 2)
         assert "isError" not in read()["result"]
         assert event("reply")["detail"] == "reply"
-        send("tools/call", {"name": "nova_reply", "arguments": {"text": "duplicate"}}, 3)
+        send("tools/call", {"name": "orbitcue_reply", "arguments": {"text": "duplicate"}}, 3)
         assert read()["result"]["isError"]
 
         for preview in ("[REDACTED]", "… code points elided", "x" * 20001):
@@ -137,6 +208,6 @@ def run(bridge, root):
 if __name__ == "__main__":
     if not __debug__:
         raise SystemExit("Run Python with assertions enabled.")
-    with tempfile.TemporaryDirectory(prefix="Nova Bridge ") as folder:
+    with tempfile.TemporaryDirectory(prefix="OrbitCue Bridge ") as folder:
         run(str(Path(sys.argv[1]).resolve(strict=True)), Path(folder))
-    print("Bridge checks passed for hook privacy, status forwarding, replies, approvals and cancellation")
+    print("Bridge checks passed for hook privacy, status forwarding, questions, handoff, replies, approvals and cancellation")

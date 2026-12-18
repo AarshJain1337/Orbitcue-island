@@ -13,7 +13,7 @@ case "$link" in
     *) printf '%s\n' 'Use a Codex chat link.' >&2; exit 64 ;;
 esac
 
-app=${NOVA_CODEX_APP:-/Applications/ChatGPT.app}
+app=${ORBITCUE_CODEX_APP:-/Applications/ChatGPT.app}
 if [ ! -d "$app" ]; then
     printf '%s\n' 'Install ChatGPT Desktop in /Applications first.' >&2
     exit 1
@@ -21,8 +21,8 @@ fi
 
 codex_home=${CODEX_HOME:-"$HOME/.codex"}
 socket="$codex_home/app-server-control/app-server-control.sock"
-if [ -n "${NOVA_CODEX_CLI:-}" ]; then
-    "$NOVA_CODEX_CLI" app-server daemon start >/dev/null
+if [ -n "${ORBITCUE_CODEX_CLI:-}" ]; then
+    "$ORBITCUE_CODEX_CLI" app-server daemon start >/dev/null
 fi
 if [ ! -S "$socket" ]; then
     printf '%s\n' 'Start the local daemon with codex app-server daemon start, then retry.' >&2
@@ -42,7 +42,23 @@ if [ "$(/usr/bin/stat -f '%u:%Lp' "$socket")" != "$(/usr/bin/id -u):600" ]; then
     exit 1
 fi
 
-profile="$HOME/Library/Application Support/Nova Island/Codex Shared Profile"
+profile="$HOME/Library/Application Support/OrbitCue/Codex Shared Profile"
+old_profile="$HOME/Library/Application Support/Nova Island/Codex Shared Profile"
+if [ ! -e "$profile" ] && [ -d "$old_profile" ] && [ ! -L "$old_profile" ]; then
+    if [ -L "$old_profile/SingletonLock" ]; then
+        owner=$(/usr/bin/readlink "$old_profile/SingletonLock")
+        pid=$(printf '%s' "$owner" | /usr/bin/awk -F- '{ print $NF }')
+        case "$pid" in
+            ''|*[!0-9]*) echo "Unable to check the previous shared Desktop profile lock." >&2; exit 1 ;;
+        esac
+        if kill -0 "$pid" 2>/dev/null; then
+            echo "Close the previous shared Desktop window before upgrading." >&2
+            exit 1
+        fi
+    fi
+    mkdir -p "$(dirname "$profile")"
+    mv "$old_profile" "$profile"
+fi
 mkdir -p "$profile"
 # Desktop uses the localhost authority to select a direct connection. The
 # WebSocket client still connects to the Unix socket below.
