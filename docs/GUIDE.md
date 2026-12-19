@@ -183,7 +183,9 @@ Unpriced models still count toward token totals. A `≥` prefix indicates partia
 
 ## Local data
 
-OrbitCue adds its own commands to the connected tools’ hook configuration. It saves the original file beside it with a `.orbitcue-backup` suffix on first edit. Saving JSON can change formatting or remove comments. Keep configuration files and their backups private.
+OrbitCue adds its own commands to the connected tools’ hook configuration. A change to a file containing `//` or `/* … */` comments is refused to protect your notes. Move the comments out of the file before retrying. URLs and comment markers inside strings are fine. OrbitCue keeps existing key order and appends new keys. Saving can normalize whitespace and JSON5 syntax. A repair that changes nothing leaves the file untouched.
+
+OrbitCue saves the original file beside it with a `.orbitcue-backup` suffix on first edit. Keep configuration files and their backups private.
 
 OrbitCue uses `~/Library/Application Support/OrbitCue/` for its event queue, recent metadata, last quota samples, exclusions, and optional shared Desktop profile. The profile can contain authenticated account state. Never publish this folder or attach it to an issue.
 

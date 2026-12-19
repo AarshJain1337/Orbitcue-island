@@ -274,8 +274,7 @@ public enum Integration: String, CaseIterable, Identifiable {
     private func save(_ object: [String: Any], to url: URL, replacing previous: Data?) throws {
         let manager = FileManager.default
         let existingMode = (try? manager.attributesOfItem(atPath: url.path)[.posixPermissions]) as? NSNumber
-        let data = try JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
-        if previous == data { return }
+        guard let data = try SettingsJSON.encode(object, replacing: previous) else { return }
         try manager.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         if let previous {
             let backup = url.appendingPathExtension("orbitcue-backup")

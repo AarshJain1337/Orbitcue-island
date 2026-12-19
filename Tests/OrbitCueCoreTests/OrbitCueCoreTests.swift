@@ -249,6 +249,8 @@ struct RunChecks {
         try checks.testRecentSessionsKeepReportedHostAndDropPrivateReplyText()
         try checks.testConfigurationRepairKeepsOtherCommands()
         try checks.testBrokenConfigurationStaysUntouched()
+        try checks.testSettingsKeyOrder()
+        try checks.testCommentedSettings()
         try checks.testCachedLimitsAndPartialUpdates()
         try checks.testReplacingChannelInvalidatesApprovals()
         checks.testLateEventsAfterDisconnect()
@@ -278,7 +280,7 @@ struct RunChecks {
         try checks.testGitMixedAssets()
         try checks.testCommandApprovalFields()
         checks.testClaudeCommandPreview()
-        print("40 OrbitCue checks passed")
+        print("42 OrbitCue checks passed")
         if CommandLine.arguments.contains("--public-project") {
             try await checks.testPublicProjectReads()
         }
