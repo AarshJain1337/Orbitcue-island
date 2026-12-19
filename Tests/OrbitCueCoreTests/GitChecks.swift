@@ -2,13 +2,40 @@ import Foundation
 import OrbitCueCore
 
 extension OrbitCueCoreTests {
-    private func git(_ args: [String], in root: URL) throws {
+    func git(_ args: [String], in root: URL) throws {
         let options = ["/usr/bin/git", "-c", "user.name=Fixture", "-c", "user.email=fixture@localhost",
                        "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false"]
         let result = try LocalCommand().run(options + args, in: root.path, timeout: 6, environment: [
             "PATH": "/usr/bin:/bin", "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null"
         ])
         checkEqual(result.status, 0)
+    }
+
+    func testGitFiltersAreInert() throws {
+        try withDirectory { temporary in
+            let root = temporary.resolvingSymlinksInPath()
+            let workspace = GitWorkspace(folder: root.path)
+            let marker = root.appendingPathComponent("driver-ran")
+            try git(["init", "-q"], in: root)
+            try Data("*.txt filter=demo.v1 diff=other\n".utf8).write(to: root.appendingPathComponent(".gitattributes"))
+            let file = root.appendingPathComponent("notes.txt")
+            try Data("one\n".utf8).write(to: file)
+            try git(["add", "--", ".gitattributes", "notes.txt"], in: root)
+            try git(["commit", "-qm", "base"], in: root)
+            try Data("changed\n".utf8).write(to: file)
+            let command = "/usr/bin/touch driver-ran && /bin/cat"
+            for key in ["filter.demo.v1.clean", "diff.other.textconv", "diff.other.command"] {
+                try git(["config", "--local", key, command], in: root)
+            }
+            try git(["config", "--local", "filter.demo.v1.required", "true"], in: root)
+            let snapshot = try workspace.scan()
+            checkFalse(FileManager.default.fileExists(atPath: marker.path))
+            let path = try unwrap(snapshot.files.first)
+            checkEqual(path.added, 1)
+            try git(["config", "--local", "filter.demo.v1.process", "/usr/bin/touch driver-ran"], in: root)
+            check(try workspace.patch(for: path, in: snapshot).contains("+changed"))
+            checkFalse(FileManager.default.fileExists(atPath: marker.path))
+        }
     }
 
     func testGitGlobalExcludes() throws {

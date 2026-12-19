@@ -273,7 +273,8 @@ struct RunChecks {
         try checks.testClaudeQuotaOrdering()
         try checks.testCodexQuotaShapes()
         try checks.testGitGlobalExcludes()
-        print("35 OrbitCue checks passed")
+        try checks.testGitFiltersAreInert()
+        print("36 OrbitCue checks passed")
         if CommandLine.arguments.contains("--public-project") {
             try await checks.testPublicProjectReads()
         }

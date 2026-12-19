@@ -103,12 +103,7 @@ extension OrbitCueCoreTests {
                 check(false)
             } catch DeveloperError.timeout {}
             func git(_ args: [String]) throws {
-                let setup = ["/usr/bin/git", "-c", "user.name=Fixture", "-c", "user.email=fixture@localhost",
-                             "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false"]
-                let r = try LocalCommand().run(setup + args, in: root.path, timeout: 6,
-                                               environment: ["PATH": "/usr/bin:/bin", "GIT_CONFIG_GLOBAL": "/dev/null",
-                                                             "GIT_CONFIG_NOSYSTEM": "1"])
-                checkEqual(r.status, 0)
+                try self.git(args, in: root)
             }
             let workspace = GitWorkspace(folder: root.path)
             checkNil(try? workspace.scan())

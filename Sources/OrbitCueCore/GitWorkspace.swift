@@ -99,16 +99,35 @@ public struct GitWorkspace: Sendable {
     private func git(_ args: [String], at root: String, limit: Int = 1_048_576,
                      allowFailure: Bool = false) throws -> String {
         let options = ["/usr/bin/git", "--no-pager", "--literal-pathspecs", "-c", "core.fsmonitor=false",
-                       "-c", "core.untrackedCache=false", "-c", "color.ui=false", "-c", "diff.renames=false"]
+                       "-c", "core.untrackedCache=false", "-c", "color.ui=false", "-c", "diff.renames=false",
+                       "-c", "core.hooksPath=/dev/null"]
         let result = try LocalCommand().run(options + args, in: root, timeout: 6, limit: limit,
                                             keepTail: false, stderr: false, environment: [
             "PATH": "/usr/bin:/bin", "GIT_OPTIONAL_LOCKS": "0", "GIT_TERMINAL_PROMPT": "0",
-            "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null", "LC_ALL": "C"
+            "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null", "LC_ALL": "C",
+            "GIT_NO_LAZY_FETCH": "1", "GIT_ALLOW_PROTOCOL": "", "GIT_ATTR_NOSYSTEM": "1"
         ])
         if result.truncated { throw DeveloperError.tooLarge }
         if result.status != 0 { if allowFailure { return "" }; throw DeveloperError.commandFailed }
         guard let output = String(data: result.output, encoding: .utf8) else { throw DeveloperError.badResponse }
         return output
+    }
+
+    /// Even status can invoke clean/process drivers from local config, including
+    /// includes and worktree settings. Query names only. Fail closed if a key
+    /// cannot safely be expressed as a Git command-line override.
+    private func disableDrivers(at root: String) throws -> [String] {
+        let names = try git(["config", "--includes", "--null", "--name-only", "--list"], at: root)
+        var overrides: [String] = []
+        for key in names.split(separator: "\0") where key.hasPrefix("filter.") {
+            guard let last = key.lastIndex(of: ".") else { continue }
+            let setting = key[key.index(after: last)...]
+            guard ["clean", "smudge", "process", "required"].contains(setting) else { continue }
+            guard !key.contains("="), !key.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains),
+                  overrides.count < 512 else { throw DeveloperError.badResponse }
+            overrides += ["-c", String(key) + (setting == "required" ? "=false" : "=")]
+        }
+        return overrides
     }
 
     private func root() throws -> String {
@@ -132,13 +151,14 @@ public struct GitWorkspace: Sendable {
     public func scan() throws -> Changes {
         let path = try root()
         let scope = try subfolder(in: path)
-        let list = try git(Self.globalExcludes + ["status", "--porcelain=v1", "--no-renames", "--untracked-files=all",
+        let safe = try disableDrivers(at: path)
+        let list = try git(safe + Self.globalExcludes + ["status", "--porcelain=v1", "--no-renames", "--untracked-files=all",
                             "--ignore-submodules=all", "-z", "--", scope], at: path)
         let label = try git(["symbolic-ref", "--short", "-q", "HEAD"], at: path, limit: 2048, allowFailure: true)
         let branch = label.isEmpty ? try git(["rev-parse", "--short", "HEAD"], at: path, limit: 100) : label
         var sizes: [String: (Int, Int, Bool)] = [:]
         if !list.isEmpty {
-            let stats = try git(diff + ["--numstat", "-z"] + baseRevision(at: path) + ["--", scope], at: path)
+            let stats = try git(safe + diff + ["--numstat", "-z"] + baseRevision(at: path) + ["--", scope], at: path)
             for record in stats.split(separator: "\0") {
                 let fields = record.split(separator: "\t", maxSplits: 2, omittingEmptySubsequences: false)
                 guard fields.count == 3 else { continue }
@@ -181,7 +201,8 @@ public struct GitWorkspace: Sendable {
             guard !data.contains(0), let text = String(data: data, encoding: .utf8) else { throw DeveloperError.forbiddenFile }
             content = text.split(separator: "\n", omittingEmptySubsequences: false).map { "+" + $0 }.joined(separator: "\n")
         } else {
-            content = try git(diff + ["--unified=3"] + baseRevision(at: snapshot.root) + ["--", file.path],
+            let safe = try disableDrivers(at: snapshot.root)
+            content = try git(safe + diff + ["--unified=3"] + baseRevision(at: snapshot.root) + ["--", file.path],
                               at: snapshot.root, limit: 48_000)
         }
         if content.isEmpty { return "No net text changes against HEAD." }
