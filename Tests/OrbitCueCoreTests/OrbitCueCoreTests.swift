@@ -228,6 +228,11 @@ func unwrap<T>(_ value: T?, file: StaticString = #filePath, line: UInt = #line) 
 @main
 struct RunChecks {
     static func main() async throws {
+        if CommandLine.arguments.dropFirst().elementsEqual(["--git-status-fixture"]) {
+            let snapshot = try GitWorkspace(folder: FileManager.default.currentDirectoryPath).scan()
+            for file in snapshot.files { print(file.path) }
+            return
+        }
         if CommandLine.arguments.dropFirst().elementsEqual(["app-server", "proxy", "fixture"]) {
             try OrbitCueCoreTests.fixtureProxy()
             return
@@ -267,7 +272,8 @@ struct RunChecks {
         try checks.testCachedQuotaBounds()
         try checks.testClaudeQuotaOrdering()
         try checks.testCodexQuotaShapes()
-        print("34 OrbitCue checks passed")
+        try checks.testGitGlobalExcludes()
+        print("35 OrbitCue checks passed")
         if CommandLine.arguments.contains("--public-project") {
             try await checks.testPublicProjectReads()
         }

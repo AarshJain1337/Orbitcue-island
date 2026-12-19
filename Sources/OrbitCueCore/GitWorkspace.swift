@@ -70,6 +70,32 @@ public struct GitWorkspace: Sendable {
         self.filter = filter
     }
 
+    // Lazily resolve only the ignore path on the first Git worker. Never load
+    // the user's execution settings into a project status or diff process.
+    private static let globalExcludes: [String] = {
+        let env = ProcessInfo.processInfo.environment
+        let home = env["HOME"] ?? FileManager.default.homeDirectoryForCurrentUser.path
+        guard home.hasPrefix("/") else { return [] }
+        let xdg = env["XDG_CONFIG_HOME"].flatMap { $0.hasPrefix("/") ? $0 : nil } ?? home + "/.config"
+        // --global may skip the XDG config when ~/.gitconfig exists.
+        let files = env["GIT_CONFIG_GLOBAL"].map { [$0] } ?? [home + "/.gitconfig", xdg + "/git/config"]
+        var path = xdg + "/git/ignore"
+        for file in files where file.hasPrefix("/") && FileManager.default.fileExists(atPath: file) {
+            let args = ["/usr/bin/git", "--no-pager", "config", "--file", file, "--includes",
+                        "--path", "--null", "--get", "core.excludesFile"]
+            guard let result = try? LocalCommand().run(args, in: home, timeout: 2, limit: 8192, stderr: false,
+                environment: ["HOME": home, "XDG_CONFIG_HOME": xdg, "PATH": "/usr/bin:/bin",
+                              "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1",
+                              "GIT_OPTIONAL_LOCKS": "0", "GIT_TERMINAL_PROMPT": "0"]),
+                  result.status == 0, !result.truncated, result.output.last == 0,
+                  let value = String(data: result.output.dropLast(), encoding: .utf8), !value.contains("\0")
+            else { continue }
+            path = value
+            break
+        }
+        return ["-c", "core.excludesFile=" + path]
+    }()
+
     private func git(_ args: [String], at root: String, limit: Int = 1_048_576,
                      allowFailure: Bool = false) throws -> String {
         let options = ["/usr/bin/git", "--no-pager", "--literal-pathspecs", "-c", "core.fsmonitor=false",
@@ -106,7 +132,7 @@ public struct GitWorkspace: Sendable {
     public func scan() throws -> Changes {
         let path = try root()
         let scope = try subfolder(in: path)
-        let list = try git(["status", "--porcelain=v1", "--no-renames", "--untracked-files=all",
+        let list = try git(Self.globalExcludes + ["status", "--porcelain=v1", "--no-renames", "--untracked-files=all",
                             "--ignore-submodules=all", "-z", "--", scope], at: path)
         let label = try git(["symbolic-ref", "--short", "-q", "HEAD"], at: path, limit: 2048, allowFailure: true)
         let branch = label.isEmpty ? try git(["rev-parse", "--short", "HEAD"], at: path, limit: 100) : label

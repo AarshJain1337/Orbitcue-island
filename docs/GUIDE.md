@@ -103,6 +103,8 @@ Select **Ask Claude** or **Ask Codex** to review a draft for a matching live pro
 
 **Changes** lists staged, unstaged and untracked files in the chosen folder. Counts compare tracked content to HEAD, or the empty tree for a new repository. Renames appear as a deletion and an addition. Binary, sensitive, excluded and oversized content has limited or no preview. Selecting a text file opens a read-only patch. The list refreshes while visible. Return to the list and reopen a patch to get the latest version.
 
+OrbitCue resolves Git’s global `core.excludesFile` once at the first scan. Without that setting it uses `$XDG_CONFIG_HOME/git/ignore` or `~/.config/git/ignore`. Changes to the ignore file’s contents apply on the next scan. Restart OrbitCue if you change the configured path.
+
 Completion alerts appear briefly when the panel is collapsed. Hover over an alert to keep it open. **Sessions** keeps the details. The file list and test result come from tool events. Git totals cover current tracked changes to reported files in a saved project, including changes by other people or tools. Only actual reports of the same path from two active sessions trigger an overlap warning. Editors, background scripts, or agents that omit file events can make changes without a warning.
 
 ### Deployment tracking
