@@ -98,6 +98,13 @@ public struct GitWorkspace: Sendable {
 
     private func git(_ args: [String], at root: String, limit: Int = 1_048_576,
                      allowFailure: Bool = false) throws -> String {
+        let data = try gitData(args, at: root, limit: limit, allowFailure: allowFailure)
+        guard let output = String(data: data, encoding: .utf8) else { throw DeveloperError.badResponse }
+        return output
+    }
+
+    private func gitData(_ args: [String], at root: String, limit: Int = 1_048_576,
+                         allowFailure: Bool = false) throws -> Data {
         let options = ["/usr/bin/git", "--no-pager", "--literal-pathspecs", "-c", "core.fsmonitor=false",
                        "-c", "core.untrackedCache=false", "-c", "color.ui=false", "-c", "diff.renames=false",
                        "-c", "core.hooksPath=/dev/null"]
@@ -108,9 +115,8 @@ public struct GitWorkspace: Sendable {
             "GIT_NO_LAZY_FETCH": "1", "GIT_ALLOW_PROTOCOL": "", "GIT_ATTR_NOSYSTEM": "1"
         ])
         if result.truncated { throw DeveloperError.tooLarge }
-        if result.status != 0 { if allowFailure { return "" }; throw DeveloperError.commandFailed }
-        guard let output = String(data: result.output, encoding: .utf8) else { throw DeveloperError.badResponse }
-        return output
+        if result.status != 0 { if allowFailure { return Data() }; throw DeveloperError.commandFailed }
+        return result.output
     }
 
     /// Even status can invoke clean/process drivers from local config, including
@@ -156,26 +162,84 @@ public struct GitWorkspace: Sendable {
                             "--ignore-submodules=all", "-z", "--", scope], at: path)
         let label = try git(["symbolic-ref", "--short", "-q", "HEAD"], at: path, limit: 2048, allowFailure: true)
         let branch = label.isEmpty ? try git(["rev-parse", "--short", "HEAD"], at: path, limit: 100) : label
-        var sizes: [String: (Int, Int, Bool)] = [:]
-        if !list.isEmpty {
-            let stats = try git(safe + diff + ["--numstat", "-z"] + baseRevision(at: path) + ["--", scope], at: path)
-            for record in stats.split(separator: "\0") {
-                let fields = record.split(separator: "\t", maxSplits: 2, omittingEmptySubsequences: false)
-                guard fields.count == 3 else { continue }
-                sizes[String(fields[2])] = (Int(fields[0]) ?? 0, Int(fields[1]) ?? 0, fields[0] == "-")
-            }
-        }
         let records = list.split(separator: "\0")
-        let files = records.compactMap { record -> ChangeFile? in
+        let visible = records.compactMap { record -> ChangeFile? in
             guard record.count > 3 else { return nil }
             let name = String(record.dropFirst(3))
             guard !filter.excludes(path + "/" + name), !ProjectPath.sensitive(name),
                   ProjectPath.relative(name, to: path) == name else { return nil }
-            let (added, removed, binary) = sizes[name] ?? (0, 0, false)
-            return ChangeFile(path: name, state: String(record.prefix(2)), added: added, removed: removed, binary: binary)
+            return ChangeFile(path: name, state: String(record.prefix(2)))
+        }
+        var files: [ChangeFile] = []
+        var batch = visible[...]
+        var base: [String]?
+        while !batch.isEmpty {
+            // Bound both the argument list and the combined pointer data.
+            var bytes = 0
+            let group = batch.prefix(512).prefix { item in
+                bytes += item.path.utf8.count + 1
+                return bytes <= 64_000
+            }
+            batch = batch.dropFirst(group.count)
+            let lfs = try lfsPaths(group.map(\.path), at: path)
+            let hydrated = try cleanLFS(group.filter { lfs.contains($0.path) && [" M", "AM", "MM"].contains($0.state) },
+                                        at: path, safe: safe)
+            let ordinary = group.filter { !$0.untracked && !lfs.contains($0.path) }.map(\.path)
+            var sizes: [String: (Int, Int, Bool)] = [:]
+            if !ordinary.isEmpty {
+                if base == nil { base = try baseRevision(at: path) }
+                let args = safe + diff + ["--numstat", "-z"] + (base ?? []) + ["--"] + ordinary
+                let stats = try git(args, at: path)
+                for record in stats.split(separator: "\0") {
+                    let fields = record.split(separator: "\t", maxSplits: 2, omittingEmptySubsequences: false)
+                    guard fields.count == 3 else { continue }
+                    sizes[String(fields[2])] = (Int(fields[0]) ?? 0, Int(fields[1]) ?? 0, fields[0] == "-")
+                }
+            }
+            for var file in group {
+                if lfs.contains(file.path) {
+                    file.binary = true
+                    if hydrated.contains(file.path) {
+                        guard file.staged else { continue }
+                        file.state = String(file.state.prefix(1)) + " "
+                    }
+                } else if let size = sizes[file.path] {
+                    (file.added, file.removed, file.binary) = size
+                }
+                files.append(file)
+            }
         }
         return Changes(root: path, branch: branch.trimmingCharacters(in: .newlines), files: files,
-                       hasHiddenChanges: records.count > files.count)
+                       hasHiddenChanges: records.count > visible.count)
+    }
+
+    private func lfsPaths(_ names: [String], at path: String) throws -> Set<String> {
+        let raw = try git(["check-attr", "-z", "filter", "--"] + names, at: path)
+        let fields = raw.split(separator: "\0", omittingEmptySubsequences: false)
+        guard fields.count == 3 * names.count + 1 else { throw DeveloperError.badResponse }
+        return Set(names.indices.compactMap { fields[3 * $0 + 2] == "lfs" ? names[$0] : nil })
+    }
+
+    private func cleanLFS(_ files: [ChangeFile], at path: String, safe: [String]) throws -> Set<String> {
+        guard !files.isEmpty else { return [] }
+        let format = "--format=%(objectmode) %(objectsize) %(objectname) %(stage) %(path)"
+        let index = try git(["ls-files", "-z", format, "--"] + files.map(\.path), at: path)
+        let candidates = index.split(separator: "\0").compactMap(GitLFS.Candidate.init)
+        guard !candidates.isEmpty else { return [] }
+        // Plain blobs are concatenated in argument order. Use only the validated
+        // IDs of small index entries, never the contents of the LFS object store.
+        let args = safe + ["show", "--no-ext-diff", "--no-textconv"] + candidates.map(\.oid) + ["--"]
+        let blobs = try gitData(args, at: path)
+        guard blobs.count == candidates.reduce(0, { $0 + $1.count }) else { return [] }
+        var offset = 0
+        var clean = Set<String>()
+        for item in candidates {
+            defer { offset += item.count }
+            guard let url = ProjectPath.file(item.path, under: path, excluding: filter),
+                  let pointer = GitLFS(blobs[offset..<(offset + item.count)]) else { continue }
+            if try pointer.matches(url, executable: item.executable) { clean.insert(item.path) }
+        }
+        return clean
     }
 
     private func subfolder(in root: String) throws -> String {
@@ -190,7 +254,8 @@ public struct GitWorkspace: Sendable {
               !filter.excludes(snapshot.root + "/" + file.path), try root() == snapshot.root,
               ProjectPath.relative(file.path, to: snapshot.root) == file.path else { throw DeveloperError.forbiddenFile }
         let scope = try subfolder(in: snapshot.root)
-        guard scope == "." || ProjectPath.contains(file.path, in: scope) else { throw DeveloperError.forbiddenFile }
+        guard scope == "." || ProjectPath.contains(file.path, in: scope),
+              try lfsPaths([file.path], at: snapshot.root).isEmpty else { throw DeveloperError.forbiddenFile }
         let content: String
         if file.untracked {
             guard let url = ProjectPath.file(file.path, under: snapshot.root, excluding: filter),

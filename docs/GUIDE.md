@@ -105,6 +105,8 @@ Select **Ask Claude** or **Ask Codex** to review a draft for a matching live pro
 
 OrbitCue resolves Git’s global `core.excludesFile` once at the first scan. Without that setting it uses `$XDG_CONFIG_HOME/git/ignore` or `~/.config/git/ignore`. Changes to the ignore file’s contents apply on the next scan. Restart OrbitCue if you change the configured path.
 
+OrbitCue disables repository filter commands. For paths marked `filter=lfs`, it compares local files to standard [Git LFS v1 pointers](https://github.com/git-lfs/git-lfs/blob/main/docs/spec.md) in the index. Matching files disappear from unstaged changes. Staged edits, changed assets and unverifiable pointers remain visible as binary entries, without line counts or text previews. This check neither downloads objects nor requires a Git LFS installation.
+
 Completion alerts appear briefly when the panel is collapsed. Hover over an alert to keep it open. **Sessions** keeps the details. The file list and test result come from tool events. Git totals cover current tracked changes to reported files in a saved project, including changes by other people or tools. Only actual reports of the same path from two active sessions trigger an overlap warning. Editors, background scripts, or agents that omit file events can make changes without a warning.
 
 ### Deployment tracking
