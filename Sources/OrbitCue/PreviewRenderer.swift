@@ -12,10 +12,12 @@ enum PreviewRenderer {
         NSApp.appearance = NSAppearance(named: .darkAqua)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let model = AppModel()
-        func save(_ name: String, height: CGFloat = 522, expanded: Bool = true) throws {
+        func save(_ name: String, height: CGFloat = 522, expanded: Bool = true, notched: Bool = true) throws {
             let banner = !expanded && model.cue != nil
-            let width: CGFloat = expanded ? 574 : banner ? 446 : 287
-            model.layout = IslandLayout(width: banner ? 446 : 574, height: height, notchHeight: 33, notchWidth: 179, collapsedWidth: 287)
+            let panelWidth: CGFloat = notched ? 574 : 552
+            let width: CGFloat = expanded ? panelWidth : banner ? 446 : 287
+            model.layout = IslandLayout(width: banner ? 446 : panelWidth, height: height, notchHeight: notched ? 33 : 0,
+                                        notchWidth: notched ? 179 : 0, collapsedWidth: notched ? 287 : 0)
             model.expanded = expanded
             model.revealed = expanded
             let bounds = NSRect(x: 0, y: 0, width: width, height: expanded || banner ? height : 33)
@@ -55,6 +57,10 @@ enum PreviewRenderer {
         try save("quota-stale")
         model.previewUsage(Usage(limits: [expired, week], date: now, plan: "Pro"), for: .claude)
         try save("quota-partial")
+        model.previewUsage(Usage(limits: [expired, week], date: now.addingTimeInterval(-16 * 3600), plan: "Pro"), for: .claude)
+        let unknown = Limit(label: "Secondary window", used: 99.96, reset: nil)
+        model.previewUsage(Usage(limits: [unknown], date: now, plan: "Business"), for: .codex)
+        try save("quota-narrow", height: 489, notched: false)
         model.setDemo(true)
         model.selectedTab = .activity
         try save("sessions")

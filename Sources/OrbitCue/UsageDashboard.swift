@@ -216,7 +216,7 @@ private struct QuotaCard: View {
                     noQuota
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .topLeading)
+            .frame(minWidth: 0, maxWidth: .infinity, alignment: .topLeading)
             .frame(height: 112, alignment: .top)
             .padding(.horizontal, 13)
             .padding(.vertical, 12)
