@@ -42,10 +42,15 @@ struct UsageDashboard: View {
                                     QuotaCard(model: model, provider: provider, now: context.date, selected: $selectedQuota)
                                 }
                             }
-                            if let provider = selectedQuota, let usage = model.usage(for: provider) {
-                                ResetDetails(provider: provider, reading: usage, pace: model.showDemo ? nil : model.pace,
-                                             account: provider == .codex && !model.showDemo ? model.codexAccount : nil,
-                                             now: context.date)
+                            if let provider = selectedQuota {
+                                let liveCodex = provider == .codex && !model.showDemo
+                                let meters = liveCodex ? model.codexMeters : []
+                                let usage = model.usage(for: provider)
+                                if usage?.limits.isEmpty == false || !meters.isEmpty {
+                                    ResetDetails(provider: provider, reading: usage, pace: model.showDemo ? nil : model.pace,
+                                                 account: liveCodex ? model.codexAccount : nil,
+                                                 additional: meters, now: context.date)
+                                }
                             }
                         }
                     }
@@ -147,7 +152,8 @@ private struct QuotaCard: View {
     @Binding var selected: Provider?
     private var reading: Usage? { model.usage(for: provider) }
     private var tint: Color { Palette.tint(provider) }
-    private var hasLimits: Bool { reading?.limits.isEmpty == false }
+    private var hasOtherQuotas: Bool { provider == .codex && !model.showDemo && !model.codexMeters.isEmpty }
+    private var hasLimits: Bool { reading?.limits.isEmpty == false || hasOtherQuotas }
     private var title: String { provider == .claude ? "Claude" : "Codex" }
 
     var body: some View {
@@ -160,6 +166,11 @@ private struct QuotaCard: View {
                     ProviderIcon(provider: provider, size: 17)
                     Text(title).font(.system(size: 13.5, weight: .semibold)).fixedSize()
                     Spacer(minLength: 4)
+                    if hasOtherQuotas {
+                        Text("+\(model.codexMeters.count)")
+                            .font(.system(size: 11, weight: .semibold)).foregroundStyle(tint)
+                            .help("Show additional Codex quotas")
+                    }
                     if let plan = reading?.plan ?? (provider == .claude && !model.showDemo ? model.claudePlan : nil),
                        !plan.isEmpty, plan != "unknown" {
                         Text(plan.replacingOccurrences(of: "_", with: " ").capitalized)
@@ -195,6 +206,11 @@ private struct QuotaCard: View {
                             }
                         }
                     }
+                } else if hasOtherQuotas {
+                    Spacer()
+                    Text("No account window reported").font(.system(size: 12, weight: .medium))
+                    Label("View other quotas", systemImage: "chevron.down")
+                        .font(.system(size: 11, weight: .medium)).foregroundStyle(tint).padding(.top, 5)
                 } else {
                     Spacer(minLength: 5)
                     noQuota
@@ -322,72 +338,101 @@ private struct LimitMeter: View {
 
 private struct ResetDetails: View {
     let provider: Provider
-    let reading: Usage
+    let reading: Usage?
     let pace: UsagePace?
     let account: CodexAccountActivity?
+    let additional: [CodexQuotas.Meter]
     let now: Date
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 CardTitle(provider.title + " resets", "clock.arrow.circlepath")
                 Spacer()
-                Text("Updated " + reading.date.formatted(date: .abbreviated, time: .shortened))
-                    .foregroundStyle(Palette.secondary)
-            }
-            ForEach(Array(reading.limits.enumerated()), id: \.offset) { _, limit in
-                let observation = reading.observation(for: limit, now: now)
-                HStack {
-                    Text(limit.label)
-                    ReadingAge(observation: observation)
-                    Spacer()
-                    Text(limit.reset.map { (observation.hasReset ? "Reset " : "Resets ") +
-                        $0.formatted(date: .abbreviated, time: .shortened) } ?? "Reset time unavailable").monospacedDigit()
-                }
-                if observation.hasReset {
-                    Text("No reading for the new window yet.").foregroundStyle(Palette.secondary)
-                } else if observation.isStale {
-                    Text("Stale reading · last known allowance").foregroundStyle(Palette.amber)
-                } else if let pace, let estimate = pace.projection(for: provider, limit: limit, now: now) {
-                    let remaining = Int(estimate.leftAtReset.rounded())
-                    let result = estimate.depletion.map { "May run out in " + Display.reset($0.timeIntervalSinceNow) }
-                        ?? "About \(remaining)% left at reset"
-                    Text(result + " · pace over " + Display.reset(estimate.span))
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(estimate.depletion == nil ? Palette.mint : Palette.amber)
-                } else if pace != nil && limit.remaining > 0 && (limit.reset ?? .distantPast) > now {
-                    Text("Forecast needs more recent usage.").font(.system(size: 11)).foregroundStyle(Palette.secondary)
+                if let reading, !reading.limits.isEmpty {
+                    Text("Updated " + reading.date.formatted(date: .abbreviated, time: .shortened))
+                        .foregroundStyle(Palette.secondary)
                 }
             }
-            if let account {
+            if let reading {
+                ForEach(Array(reading.limits.enumerated()), id: \.offset) { _, limit in
+                    accountWindow(limit, reading: reading)
+                }
+            }
+            ForEach(additional) { meter in
                 Divider()
-                if let total = account.lifetimeTokens {
-                    row("Codex account · lifetime", total.formatted() + " tokens")
-                }
-                if let peak = account.peakDailyTokens {
-                    row("Peak day", peak.formatted() + " tokens")
-                }
-                if let streak = account.currentStreakDays {
-                    row("Current streak", "\(streak) " + (streak == 1 ? "day" : "days"))
-                }
-                Text("Account totals include other devices and projects excluded from local charts.")
-                    .foregroundStyle(Palette.secondary).fixedSize(horizontal: false, vertical: true)
-            }
-            if provider == .claude, let tokens = reading.tokens {
-                row("Latest session · input + output", tokens.formatted() + " tokens")
-            }
-            if let value = reading.estimatedCost {
                 HStack {
-                    Text("Latest session · API estimate")
+                    Text(meter.name).fontWeight(.semibold).lineLimit(1)
                     Spacer()
-                    Text(Display.dollars(value)).monospacedDigit()
+                    if let first = meter.usage.limits.first {
+                        ReadingAge(observation: meter.usage.observation(for: first, now: now))
+                    }
+                }
+                HStack(spacing: 16) {
+                    ForEach(Array(meter.usage.limits.enumerated()), id: \.offset) { _, limit in
+                        LimitMeter(limit: limit, observation: meter.usage.observation(for: limit, now: now),
+                                   tint: Palette.tint(.codex), now: now)
+                    }
                 }
             }
-            Text(provider == .claude
-                 ? "Claude Code supplies limits after a response. There’s no background refresh. Run a turn to update OrbitCue or use /usage inside Claude Code."
-                 : "The white tick marks how much of the time window remains.")
-                .foregroundStyle(Palette.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            totals
         }.font(.system(size: 11.5)).padding(13).surface()
+    }
+
+    @ViewBuilder private func accountWindow(_ limit: Limit, reading: Usage) -> some View {
+        let observation = reading.observation(for: limit, now: now)
+        HStack {
+            Text(limit.label)
+            ReadingAge(observation: observation)
+            Spacer()
+            Text(limit.reset.map { (observation.hasReset ? "Reset " : "Resets ") +
+                $0.formatted(date: .abbreviated, time: .shortened) } ?? "Reset time unavailable").monospacedDigit()
+        }
+        if observation.hasReset {
+            Text("No reading for the new window yet.").foregroundStyle(Palette.secondary)
+        } else if observation.isStale {
+            Text("Stale reading · last known allowance").foregroundStyle(Palette.amber)
+        } else if let pace, let estimate = pace.projection(for: provider, limit: limit, now: now) {
+            let remaining = Int(estimate.leftAtReset.rounded())
+            let result = estimate.depletion.map { "May run out in " + Display.reset($0.timeIntervalSinceNow) }
+                ?? "About \(remaining)% left at reset"
+            Text(result + " · pace over " + Display.reset(estimate.span))
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(estimate.depletion == nil ? Palette.mint : Palette.amber)
+        } else if pace != nil && limit.remaining > 0 && (limit.reset ?? .distantPast) > now {
+            Text("Forecast needs more recent usage.").font(.system(size: 11)).foregroundStyle(Palette.secondary)
+        }
+    }
+
+    @ViewBuilder private var totals: some View {
+        if let account {
+            Divider()
+            if let total = account.lifetimeTokens {
+                row("Codex account · lifetime", total.formatted() + " tokens")
+            }
+            if let peak = account.peakDailyTokens {
+                row("Peak day", peak.formatted() + " tokens")
+            }
+            if let streak = account.currentStreakDays {
+                row("Current streak", "\(streak) " + (streak == 1 ? "day" : "days"))
+            }
+            Text("Account totals include other devices and projects excluded from local charts.")
+                .foregroundStyle(Palette.secondary).fixedSize(horizontal: false, vertical: true)
+        }
+        if provider == .claude, let tokens = reading?.tokens {
+            row("Latest session · input + output", tokens.formatted() + " tokens")
+        }
+        if let value = reading?.estimatedCost {
+            HStack {
+                Text("Latest session · API estimate")
+                Spacer()
+                Text(Display.dollars(value)).monospacedDigit()
+            }
+        }
+        Text(provider == .claude
+             ? "Claude Code supplies limits after a response. There’s no background refresh. Run a turn to update OrbitCue or use /usage inside Claude Code."
+             : "The white tick marks how much of the time window remains.")
+            .foregroundStyle(Palette.secondary)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     private func row(_ label: String, _ value: String) -> some View {

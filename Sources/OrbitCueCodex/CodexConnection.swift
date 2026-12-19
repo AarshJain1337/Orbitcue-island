@@ -18,6 +18,8 @@ package final class CodexConnection {
     package var onLoadedChange: ((Set<String>) -> Void)?
     package var onReadyToSteer: (() -> Void)?
     package var onAccountActivity: ((CodexAccountActivity?) -> Void)?
+    package var onAdditionalQuotas: (([CodexQuotas.Meter]) -> Void)?
+    private var additionalQuotas: [String: CodexQuotas.Meter] = [:]
     package var onHookReviewCount: ((Int?) -> Void)?
     private var lastAccountRead = Date.distantPast
     package var projectFilter = ProjectFilter()
@@ -176,6 +178,8 @@ package final class CodexConnection {
         onLoadedChange?([])
         lastAccountRead = .distantPast
         onAccountActivity?(nil)
+        additionalQuotas.removeAll()
+        onAdditionalQuotas?([])
         onHookReviewCount?(nil)
         kinds.removeAll()
         folders.removeAll()
@@ -189,7 +193,7 @@ package final class CodexConnection {
         guard connected else { return }
         request("account/rateLimits/read") { [weak self] result in
             guard let self, let result else { return }
-            self.publishUsage(result)
+            self.publishUsage(result, fullRead: true)
         }
         guard force || Date().timeIntervalSince(lastAccountRead) >= 300 else { return }
         lastAccountRead = Date()
@@ -605,12 +609,17 @@ package final class CodexConnection {
         return FileManager.default.fileExists(atPath: home + "/app-server-control/app-server-control.sock")
     }
 
-    private func publishUsage(_ result: [String: Any]) {
-        let raw = result["rateLimits"] as? [String: Any] ?? result
-        guard (raw["limitId"] as? String ?? "codex") == "codex" else { return }
-        let limits = Adapters.codexLimits(raw)
-        guard !limits.isEmpty else { return }
-        let usage = Usage(limits: limits, plan: raw["planType"] as? String)
-        onEvent?(Event(key: .init(.codex, "account"), kind: .usage, usage: usage))
+    private func publishUsage(_ result: [String: Any], fullRead: Bool = false) {
+        let quotas = CodexQuotas(result)
+        if let usage = quotas.account {
+            onEvent?(Event(key: .init(.codex, "account"), kind: .usage, usage: usage))
+        }
+        // Notifications change a single meter. Only a full read supersedes
+        // the set. Keep model-specific limits out of the account cache.
+        if fullRead { additionalQuotas.removeAll() }
+        for meter in quotas.additional { additionalQuotas[meter.id] = meter }
+        if fullRead || !quotas.additional.isEmpty {
+            onAdditionalQuotas?(additionalQuotas.values.sorted { $0.id < $1.id })
+        }
     }
 }

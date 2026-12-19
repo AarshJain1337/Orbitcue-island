@@ -92,21 +92,7 @@ public enum Adapters {
     }
 
     public static func codexLimits(_ value: [String: Any]) -> [Limit] {
-        let data = value["rateLimits"] as? [String: Any] ?? value
-        return ["primary", "secondary"].compactMap { key in
-            guard let window = data[key] as? [String: Any],
-                  let used = ((window["usedPercent"] ?? window["used_percent"]) as? NSNumber)?.doubleValue,
-                  used.isFinite else { return nil }
-            let label: String
-            switch (window["windowDurationMins"] ?? window["window_minutes"]) as? Int {
-            case 300: label = "5-hour window"
-            case 10080: label = "Weekly window"
-            case let minutes? where minutes > 0:
-                label = minutes.isMultiple(of: 60) ? "\(minutes / 60)-hour window" : "\(minutes)-minute window"
-            default: label = key == "primary" ? "Primary window" : "Secondary window"
-            }
-            return Limit(label: label, used: used, reset: date(window["resetsAt"] ?? window["resets_at"]))
-        }
+        CodexQuotas(value).account?.limits ?? []
     }
 
     public static func hostFor(_ provider: Provider, input: [String: Any], environment: [String: String],

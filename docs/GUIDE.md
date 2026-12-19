@@ -146,6 +146,10 @@ Each card shows when its quota was observed. After **15 minutes**, amber marks a
 
 At the reset time, **Reset · no new reading** replaces the percentage until a provider reports the next window. A passed reset alone does not establish how much quota is now available. The collapsed notch omits stale and expired readings. Click a provider to see exact times. Cached windows age out individually after seven days.
 
+The [Codex app server](https://developers.openai.com/codex/app-server/) can report several quotas at once. Across Plus, Pro and Business, OrbitCue uses the `codex` entry or the older unnamed account reading. Click **Codex** to see additional quotas marked by **+N**. These stay separate and clear on disconnect. A missing duration is labelled **Primary** or **Secondary**. Reset times can be Unix seconds, milliseconds or ISO 8601 strings.
+
+Remaining allowance is 100 minus the reported use, bounded to 0–100%. The app-server schema defines `usedPercent` as an integer, so `1` is 1% used. For compatibility, a value strictly between 0 and 1 in that field is treated as a ratio. Explicit `usedFraction` values are also ratios. Local Codex `used_percent` and Claude `used_percentage` support fractional percentages, so `0.5` in either log field means 0.5% used.
+
 Hover over a chart bar to inspect a day or click it to hold the selection. The activity grid always covers 13 weeks, independent of the selected chart period. Hover over a square for the provider split.
 
 With local history on, a forecast uses increases in the reported percentage over at least five minutes for a session or thirty minutes for a week. It estimates when the allowance will run out or what will remain at reset if that pace continues. Readings must be recent and from the same window. A reset or a decrease in reported use starts a new estimate. Missing or stale evidence leaves the estimate unavailable.

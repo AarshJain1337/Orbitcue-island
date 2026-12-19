@@ -76,6 +76,8 @@ extension OrbitCueCoreTests {
             event(date, input: 130, output: 12, cached: 50),
             #"{"type":"turn_context","payload":{"model":"future-model"}}"#,
             event(date, input: 150, output: 15, cached: 55),
+            #"{"timestamp":"\#(before)","type":"event_msg","payload":{"type":"token_count","rate_limits":{"primary":{"used_percent":1}}}}"#,
+            #"{"timestamp":"\#(date)","type":"event_msg","payload":{"type":"token_count","rate_limits":{"limitId":"other","primary":{"usedPercent":88}}}}"#,
             #"{"type":"event_msg","payload":{"type":"token_count""#
         ].joined(separator: "\n")
         for url in [file, secret, outside] { try Data(lines.utf8).write(to: url) }

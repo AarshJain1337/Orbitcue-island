@@ -324,11 +324,10 @@ public actor UsageIndex {
                 }
                 guard record["type"] as? String == "event_msg", payload["type"] as? String == "token_count",
                       let stamp = record["timestamp"] as? String, let time = date(stamp) else { return }
-                if let raw = payload["rate_limits"] as? [String: Any], (raw["limit_id"] as? String ?? "codex") == "codex" {
-                    let limits = Adapters.codexLimits(raw)
-                    if !limits.isEmpty {
-                        result.lastCodexUsage = Usage(limits: limits, date: time, plan: raw["plan_type"] as? String)
-                    }
+                if time >= (result.lastCodexUsage?.date ?? .distantPast),
+                   let raw = payload["rate_limits"] as? [String: Any],
+                   let usage = CodexQuotas(raw, at: time).account {
+                    result.lastCodexUsage = usage
                 }
                 guard let info = payload["info"] as? [String: Any],
                       let raw = info["total_token_usage"] as? [String: Any],

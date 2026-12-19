@@ -77,6 +77,7 @@ final class AppModel: ObservableObject {
     @Published private(set) var claudeUsageEnabled = false
     @Published private(set) var claudePlan: String?
     @Published private(set) var codexAccount: CodexAccountActivity?
+    @Published private(set) var codexMeters: [CodexQuotas.Meter] = []
     @Published private(set) var hooksToReview: Int?
     @Published private(set) var codexLiveEnabled = false
     @Published private(set) var inlineQuestions = true
@@ -224,6 +225,7 @@ final class AppModel: ObservableObject {
         refreshVisible()
         codex.onEvent = { [weak self] event in self?.apply([event], reportedHost: false) }
         codex.onAccountActivity = { [weak self] account in self?.codexAccount = account }
+        codex.onAdditionalQuotas = { [weak self] meters in self?.codexMeters = meters }
         codex.onHookReviewCount = { [weak self] count in self?.hooksToReview = count }
         codex.onStatus = { [weak self] live in self?.daemonConnected = live }
         codex.onLoadedChange = { [weak self] keys in self?.codexLoaded = keys }

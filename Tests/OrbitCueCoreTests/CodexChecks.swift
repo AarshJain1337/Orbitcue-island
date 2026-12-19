@@ -93,8 +93,12 @@ private struct FixtureProxy {
                 check(params.isEmpty)
                 try reply(["summary": ["lifetimeTokens": 1234567, "currentStreakDays": 3, "peakDailyTokens": 8888]])
             case "account/rateLimits/read":
-                try reply(["rateLimits": ["limitId": "codex", "planType": "plus",
-                                          "primary": ["usedPercent": 36, "windowDurationMins": 300]]])
+                try reply(["rateLimits": ["limitId": "other", "primary": ["usedPercent": 98]],
+                           "rateLimitsByLimitId": [
+                            "codex": ["limitId": "codex", "planType": "plus",
+                                      "primary": ["usedPercent": 36, "windowDurationMins": 300]],
+                            "extra": ["limitName": "Extra", "secondary": ["usedPercent": 74]]
+                           ]])
                 try notify("account/rateLimits/updated", ["rateLimits": ["limitId": "other", "primary": ["usedPercent": 99]]])
             case "thread/loaded/list":
                 if let cursor = params["cursor"] as? String {
@@ -169,6 +173,8 @@ extension OrbitCueCoreTests {
         proxy.projectFilter = ProjectFilter(["excluded"])
         var events: [Event] = []
         var account: CodexAccountActivity?
+        var meters: [CodexQuotas.Meter] = []
+        proxy.onAdditionalQuotas = { meters = $0 }
         var needsReview: Int?
         proxy.onHookReviewCount = { needsReview = $0 }
         proxy.onAccountActivity = { account = $0 }
@@ -190,6 +196,8 @@ extension OrbitCueCoreTests {
         checkEqual(loaded, ["visible"])
         checkFalse(proxy.canMessage(other))
         checkEqual(events.compactMap { $0.usage?.limits.first?.used }, [36])
+        checkEqual(meters.map(\.name), ["Extra", "other"])
+        checkEqual(meters.compactMap { $0.usage.limits.first?.remaining }, [26, 1])
         checkEqual(account?.lifetimeTokens, 1234567)
         checkEqual(account?.currentStreakDays, 3)
         checkEqual(account?.peakDailyTokens, 8888)
@@ -226,6 +234,7 @@ extension OrbitCueCoreTests {
         check(proxy.canRespond(to: last, on: key))
         proxy.stop()
         check(loaded.isEmpty)
+        check(meters.isEmpty)
         checkFalse(proxy.canRespond(to: last, on: key))
         checkFalse(proxy.canMessage(key))
     }
