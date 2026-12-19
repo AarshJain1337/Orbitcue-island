@@ -45,8 +45,9 @@ func hook(_ provider: Provider, name: String) {
 }
 
 func statusLine(original: String?) {
+    let receivedAt = Date()
     let data = FileHandle.standardInput.readDataToEndOfFile()
-    if let input = object(data), let event = Adapters.claudeStatus(input) { try? store.publish(event) }
+    if let input = object(data), let event = Adapters.claudeStatus(input, receivedAt: receivedAt) { try? store.publish(event) }
     guard let original else { return }
     let process = Process()
     let pipe = Pipe()

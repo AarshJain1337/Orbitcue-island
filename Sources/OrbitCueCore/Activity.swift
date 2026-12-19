@@ -67,12 +67,25 @@ public struct Limit: Codable, Hashable, Identifiable {
     public let label: String
     public let used: Double
     public let reset: Date?
+    // Older cache files share Usage.date across all windows. A sparse
+    // update must keep the original sampling time for an omitted window.
+    public internal(set) var sampledAt: Date?
     public var id: String { label }
+    public var remaining: Double { 100 - used }
 
-    public init(label: String, used: Double, reset: Date?) {
+    public init(label: String, used: Double, reset: Date?, sampledAt: Date? = nil) {
         self.label = label
-        self.used = min(100, max(0, used))
+        self.used = used.isFinite ? min(100, max(0, used)) : 100
         self.reset = reset
+        self.sampledAt = sampledAt
+    }
+
+    public init(from decoder: Decoder) throws {
+        let fields = try decoder.container(keyedBy: CodingKeys.self)
+        try self.init(label: fields.decode(String.self, forKey: .label),
+                      used: fields.decode(Double.self, forKey: .used),
+                      reset: fields.decodeIfPresent(Date.self, forKey: .reset),
+                      sampledAt: fields.decodeIfPresent(Date.self, forKey: .sampledAt))
     }
 }
 
@@ -314,16 +327,9 @@ public struct Activity {
 
     public mutating func apply(_ event: Event, reportedHost: Bool = true) {
         guard event.version == 1, !event.key.id.isEmpty else { return }
-        if let reading = event.usage, usage[event.key.provider].map({ $0.date <= reading.date }) ?? true {
-            // Status lines can report only session totals during startup. Keep the
-            // timestamp of the last real quota sample until new limits arrive.
-            if reading.limits.isEmpty, var last = usage[event.key.provider], !last.limits.isEmpty {
-                last.tokens = reading.tokens
-                last.estimatedCost = reading.estimatedCost
-                usage[event.key.provider] = last
-            } else {
-                usage[event.key.provider] = reading
-            }
+        if let reading = event.usage {
+            let provider = event.key.provider
+            usage[provider] = usage[provider]?.merging(reading, for: provider) ?? reading
         }
         guard event.kind != .usage else { return }
         var session = sessions[event.key] ?? Session(id: event.key, updated: event.date)

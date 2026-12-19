@@ -67,21 +67,28 @@ public enum Adapters {
                      work: WorkUpdate.hook(name, input: input, directory: directory))
     }
 
-    public static func claudeStatus(_ input: [String: Any]) -> Event? {
+    public static func claudeStatus(_ input: [String: Any], receivedAt: Date = Date()) -> Event? {
         guard let session = input["session_id"] as? String else { return nil }
         let rateLimits = input["rate_limits"] as? [String: Any] ?? [:]
+        // The standard status line does not guarantee a sample timestamp.
+        // Prefer an explicit observation time when a client supplies one.
+        let stamp = date(rateLimits["updated_at"] ?? rateLimits["timestamp"] ?? input["timestamp"]) ?? receivedAt
+        guard stamp <= receivedAt.addingTimeInterval(60) else { return nil }
         let limits = [("five_hour", "5-hour window"), ("seven_day", "Weekly window")].compactMap { key, label -> Limit? in
             guard let data = rateLimits[key] as? [String: Any],
-                  let used = (data["used_percentage"] as? NSNumber)?.doubleValue, used.isFinite else { return nil }
-            return Limit(label: label, used: used, reset: date(data["resets_at"]))
+                  let used = number(data["used_percentage"]) else { return nil }
+            let observed = date(data["updated_at"] ?? data["timestamp"]) ?? stamp
+            guard observed <= receivedAt.addingTimeInterval(60) else { return nil }
+            return Limit(label: label, used: used, reset: date(data["resets_at"]), sampledAt: observed)
         }
         let cost = (input["cost"] as? [String: Any])?["total_cost_usd"] as? Double
         let context = input["context_window"] as? [String: Any]
         let tokens = sum(context?["total_input_tokens"] as? Int, context?["total_output_tokens"] as? Int)
         let workspace = input["workspace"] as? [String: Any]
-        return Event(key: .init(.claude, session), kind: .usage,
+        return Event(key: .init(.claude, session), kind: .usage, date: receivedAt,
                      directory: workspace?["project_dir"] as? String ?? input["cwd"] as? String,
-                     usage: Usage(limits: limits, tokens: tokens, estimatedCost: cost))
+                     usage: Usage(limits: limits, tokens: tokens, estimatedCost: cost,
+                                  date: limits.compactMap(\.sampledAt).max() ?? stamp))
     }
 
     public static func codexLimits(_ value: [String: Any]) -> [Limit] {
@@ -139,8 +146,22 @@ public enum Adapters {
         return nil
     }
 
+    static func number(_ value: Any?) -> Double? {
+        if let numeric = value as? NSNumber, CFGetTypeID(numeric) != CFBooleanGetTypeID(),
+           numeric.doubleValue.isFinite { return numeric.doubleValue }
+        if let text = value as? String, let numeric = Double(text), numeric.isFinite { return numeric }
+        return nil
+    }
+
     static func date(_ value: Any?) -> Date? {
-        (value as? NSNumber).map(\.doubleValue).flatMap { $0.isFinite && $0 > 0 ? Date(timeIntervalSince1970: $0) : nil }
+        if let epoch = number(value) {
+            let seconds = epoch >= 100_000_000_000 ? epoch / 1000 : epoch
+            guard seconds > 0, seconds < 32_503_680_000 else { return nil }
+            return Date(timeIntervalSince1970: seconds)
+        }
+        guard let text = value as? String else { return nil }
+        return (try? Date(text, strategy: .iso8601)) ??
+               (try? Date(text, strategy: .iso8601.time(includingFractionalSeconds: true)))
     }
 
     private static func sum(_ left: Int?, _ right: Int?) -> Int? {

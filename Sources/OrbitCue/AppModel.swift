@@ -158,7 +158,7 @@ final class AppModel: ObservableObject {
         var reading = activity.usage[provider]
         if provider == .codex, let indexed = history.lastCodexUsage,
            reading?.limits.isEmpty != false || indexed.date > (reading?.date ?? .distantPast) { reading = indexed }
-        if let date = reading?.date, Date().timeIntervalSince(date) > 604_800 { return nil }
+        reading = reading?.retained(at: Date())
         if !showDemo, provider == .claude, let claudePlan { reading?.plan = claudePlan }
         return reading
     }

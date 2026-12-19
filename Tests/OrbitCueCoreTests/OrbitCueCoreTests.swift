@@ -264,7 +264,9 @@ struct RunChecks {
         checks.testTestEvidence()
         try checks.testDeploymentReads()
         checks.testVersionRules()
-        print("31 OrbitCue checks passed")
+        try checks.testCachedQuotaBounds()
+        try checks.testClaudeQuotaOrdering()
+        print("33 OrbitCue checks passed")
         if CommandLine.arguments.contains("--public-project") {
             try await checks.testPublicProjectReads()
         }

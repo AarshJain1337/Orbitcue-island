@@ -75,7 +75,7 @@ public struct LocalStore {
         let file = root.appendingPathComponent("usage.json")
         guard let data = readRecord(file),
               let readings = try? JSONDecoder().decode([Provider: Usage].self, from: data) else { return [:] }
-        return readings.filter { now.timeIntervalSince($0.value.date) < 604_800 && $0.value.date <= now.addingTimeInterval(60) }
+        return readings.compactMapValues { $0.retained(at: now) }
     }
 
     public func send(_ action: ClaudeAction) throws {
