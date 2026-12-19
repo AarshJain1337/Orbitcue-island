@@ -192,12 +192,30 @@ OrbitCue uses `~/Library/Application Support/OrbitCue/` for its event queue, rec
 - The recent list restores up to 40 entries from the last day, including session IDs, host, directory, title, phase, and timestamps. Messages and request details can pass through local queue files, but are omitted from the saved recent list. Quota samples older than seven days are ignored on launch.
 - **Local usage history** reads connected Codex thread metadata and rollout records, plus Claude Code project logs. The chart index and pending Desktop question text stay in memory. Turning history off clears the charts, the Desktop question watcher and numeric pace samples in `pace.json`.
 - `developer.json` stores saved project paths, launcher choices, commands, service identifiers and clips in plain text with user-only permissions. Keep secrets out of these fields. One-time prompts stay in memory until sent through the selected connection. Hook and watched-command events can include a short redacted summary, file paths or an error excerpt in the private queue. These details are omitted from saved session history.
-- Source builds check the public version on GitHub only on request or after you enable daily checks. Signed distribution builds may instead offer verified Sparkle updates. No update checks are required to use OrbitCue.
+- Source builds fetch the public `Scripts/Info.plist` from GitHub’s `main` branch to check version and build numbers. The request includes no provider credentials, project paths, installed version or session data. GitHub receives ordinary network information such as your IP address. Turn off **Integrations → Updates → Check automatically** to stop background checks.
 - **Excluded projects → Edit list** accepts one case-insensitive project name or path fragment per line. Save and refresh with ⌘R. Blank lines and lines starting with `#` are ignored. This relies on reported paths and encoded Claude folder names. Events without project metadata cannot always be matched. Account-level quotas still reflect the entire account.
 
 ### Update or remove OrbitCue
 
-To update a source build, pull the new source, run `./Scripts/build-app.sh`, quit the running app and replace your installed copy in the same location. Restart any Claude channels so they use the new helper.
+To update a source build, open Terminal in your OrbitCue clone on `main`. Save local edits first, then run the following commands.
+
+```sh
+git pull --ff-only origin main
+./Scripts/build-app.sh
+open -R "dist/OrbitCue.app"
+```
+
+Quit the running app and replace your installed copy in the same location. Restart any Claude channels so they use the new helper. If you downloaded a ZIP, [install from a fresh source checkout](../README.md#install). Versions before 0.3.1 need this manual upgrade once to gain island reminders.
+
+<p align="center">
+  <img src="update.png" width="446" alt="Sample OrbitCue update reminder with Remind tomorrow and Review update buttons">
+</p>
+
+Source builds check at launch if the last check is over an hour old and then about once an hour while running. Checks start enabled unless you already turned them off. **Check now** also works with automatic checks off. A higher public version or a higher build of the same version triggers a reminder. Ordinary commits do not.
+
+The banner waits for an open panel, pending input or another alert to clear. **Review update** opens Updates at the top of Integrations. **Remind tomorrow** postpones that version until the same time tomorrow. Closing the banner silences it for that version, even after a restart. A dot on the gear marks an available update. A newer build gets its own reminder. Source builds never download or install application code automatically.
+
+Builds distributed with Sparkle use the signed appcast and Sparkle’s update window. The island can surface scheduled updates. Critical prompts stay with Sparkle.
 
 When upgrading from the previous beta, quit its app and separate Desktop profile first. OrbitCue adopts existing exclusions, recent metadata, cached limits, and preferences once. It leaves pending actions and messages behind. The optional launcher moves the previous shared Desktop profile on first use. Open **Integrations → Repair** where offered, review changed hooks with `/hooks` in Codex CLI, and reopen your agents. Check the exclusions list before connecting a new tool.
 

@@ -1,6 +1,12 @@
-# Distribution checklist for 0.3.0
+# Distribution checklist for 0.3.1
 
 The local beta contains a universal macOS app and helper. Both target macOS 14. The shipped executable is a menu-bar app, so there is no Dock window.
+
+## Announce a source update
+
+1. In `Scripts/Info.plist` increase `CFBundleShortVersionString` for a new version and increment the numeric `CFBundleVersion`. Increment only the build for a rebuild. Keep the Claude channel’s `serverInfo.version` aligned with the public version.
+2. Run the build and verification steps in [Contributing](../CONTRIBUTING.md#build-and-test). Confirm the new version is ready for source users before updating `main`.
+3. Once the change reaches `main`, run `swift run orbitcue-checks --public-project` to check the public version GitHub serves. Allow for CDN caching. Users with automatic checks enabled see the reminder on their next check. The source reminder does not depend on a GitHub Release, tag, webhook or signing key.
 
 ## Validate the build
 
@@ -27,7 +33,7 @@ The default `-local.zip` has an ad hoc signature. A local signature check only e
 export ORBITCUE_SIGN_IDENTITY="Developer ID Application: Your Name (TEAMID)"
 ./Scripts/package-release.sh
 cd dist
-xcrun notarytool submit OrbitCue-0.3.0-universal-signed.zip --keychain-profile "OrbitCue" --wait
+xcrun notarytool submit OrbitCue-0.3.1-universal-signed.zip --keychain-profile "OrbitCue" --wait
 ```
 
 After acceptance, run the final checks.
@@ -37,15 +43,15 @@ xcrun stapler staple "OrbitCue.app"
 xcrun stapler validate "OrbitCue.app"
 codesign --verify --all-architectures --deep --strict "OrbitCue.app"
 spctl --assess --type execute --verbose=4 "OrbitCue.app"
-ditto -c -k --keepParent "OrbitCue.app" OrbitCue-0.3.0-universal.zip
-shasum -a 256 OrbitCue-0.3.0-universal.zip > OrbitCue-0.3.0-universal.zip.sha256
+ditto -c -k --keepParent "OrbitCue.app" OrbitCue-0.3.1-universal.zip
+shasum -a 256 OrbitCue-0.3.1-universal.zip > OrbitCue-0.3.1-universal.zip.sha256
 ```
 
 Download the final archive on a separate Mac and verify first launch with Gatekeeper enabled. Record the tested OS, architecture, provider versions and results before publishing. Keep credentials, Keychain profiles and signing material out of source control.
 
 ## Optional signed updater
 
-The default build checks the version in the public source tree on request. To distribute self-updating builds, obtain [Sparkle 2.11.0](https://github.com/sparkle-project/Sparkle/releases/tag/2.11.0) from the official release page. The build script verifies the SHA-256 digest of `Sparkle-2.11.0.tar.xz` before extraction. The framework, tools, and private signing material belong outside the checkout.
+The default build reads the version in the public source tree. To distribute self-updating builds, obtain [Sparkle 2.11.0](https://github.com/sparkle-project/Sparkle/releases/tag/2.11.0) from the official release page. The build script verifies the SHA-256 digest of `Sparkle-2.11.0.tar.xz` before extraction. The framework, tools, and private signing material belong outside the checkout.
 
 Follow [Sparkle’s signing instructions](https://sparkle-project.org/documentation/) to generate and back up an Ed25519 key. Use the public half only in the build. Keep the private key in the release Keychain. Set the following environment variables before invoking the packaging script.
 

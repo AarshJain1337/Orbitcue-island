@@ -44,6 +44,8 @@ On a Mac without a notch, use the menu-bar icon. Right-click the icon to switch 
 
 **Upgrading from an earlier build?** Quit the previous app first. Launch OrbitCue from its permanent location, open the gear, and choose **Repair** for any existing connections. Review the changed commands with `/hooks` in Codex CLI. [Upgrade details](docs/GUIDE.md#update-or-remove-orbitcue)
 
+**Update reminders** start with 0.3.1. The island shows a new version once, when you’re free to review it. Choose **Review update** for instructions or **Remind tomorrow** to come back later. A dot on the gear keeps the update within reach. [How updates work](docs/GUIDE.md#update-or-remove-orbitcue)
+
 ## Using OrbitCue
 
 <p align="center">
@@ -112,7 +114,7 @@ Copilot, Cursor, Antigravity, and Superset have experimental activity or handoff
 
 ## Privacy
 
-OrbitCue has no analytics backend. **Local usage history** is on by default for connected Codex and Claude tools. You can turn it off or exclude projects in Integrations. Deployment tracking and update checks are optional. Saved clips and project commands are local plain text. Deployment tokens go into macOS Keychain.
+OrbitCue has no analytics backend. **Local usage history** is on by default for connected Codex and Claude tools. You can turn it off or exclude projects in Integrations. Source builds check GitHub for new versions hourly by default. Turn off **Integrations → Updates → Check automatically** to use manual checks. Deployment tracking is optional. Saved clips and project commands are local plain text. Deployment tokens go into macOS Keychain.
 
 Recent-session metadata stays on your Mac. The saved recent list excludes replies and approval details. [Storage, exclusions, and removal](docs/GUIDE.md#local-data) · [Report a security issue privately](SECURITY.md)
 
