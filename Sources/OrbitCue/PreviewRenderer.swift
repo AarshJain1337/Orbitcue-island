@@ -107,6 +107,13 @@ enum PreviewRenderer {
                               line: "Cannot find 'panelHeight' in scope", failed: true)
         try save("failure", height: 159, expanded: false)
         model.dismissCue()
+        if let current = SourceUpdates.Release(version: "0.3.0", build: "4"),
+           let next = SourceUpdates.Release(version: "0.3.1", build: "5") {
+            model.cue = .update(next, installed: current)
+            try save("update", height: 159, expanded: false)
+            try save("update-compact", height: 126, expanded: false, notched: false)
+            model.dismissCue()
+        }
         model.navigate(.activity)
         model.selectedSession = failed
         try save("rescue")

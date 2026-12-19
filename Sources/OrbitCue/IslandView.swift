@@ -64,7 +64,11 @@ struct IslandView: View {
     private func banner(_ cue: IslandCue) -> some View {
         VStack(spacing: 0) {
             if model.layout.notchHeight > 0 { indicators }
-            CompletionBanner(model: model, cue: cue)
+            if case .update = cue.target {
+                UpdateBanner(model: model, cue: cue)
+            } else {
+                CompletionBanner(model: model, cue: cue)
+            }
         }
         .frame(width: model.layout.width - 2 * model.layout.shoulder, height: model.layout.height)
         .padding(.horizontal, model.layout.shoulder)
@@ -176,6 +180,14 @@ struct IslandView: View {
                         model.selectedSession = nil
                         model.selectedTab = .integrations
                     }
+                    .overlay(alignment: .topTrailing) {
+                        if !model.showDemo, model.updates.automatic, model.updates.available != nil {
+                            Circle().fill(Palette.mint).frame(width: 7, height: 7)
+                                .padding(4).allowsHitTesting(false)
+                        }
+                    }
+                    .help(!model.showDemo && model.updates.automatic && model.updates.available != nil
+                          ? "Integrations · OrbitCue update available" : "Integrations")
                 } else {
                     IconAction(symbol: "arrow.clockwise", label: "Refresh connections and usage", hitSize: 34) {
                         model.refreshUsage()

@@ -8,7 +8,7 @@ import SwiftUI
 @MainActor
 final class AppModel: ObservableObject {
     let dev = DeveloperHub()
-    let updates = AppUpdates()
+    let updates: AppUpdates
     @Published var prompt: PromptDraft?
     @Published var cue: IslandCue?
     @Published private(set) var pace = UsagePace()
@@ -18,8 +18,10 @@ final class AppModel: ObservableObject {
     var requestFocus: (() -> Void)?
     var cueHovered = false
 
-    init(store: LocalStore = LocalStore()) {
+    init(store: LocalStore = LocalStore(), updates: AppUpdates? = nil) {
         self.store = store
+        self.updates = updates ?? AppUpdates()
+        self.updates.changed = { [weak self] in self?.objectWillChange.send() }
         devSubscription = dev.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
         dev.report = { [weak self] message, error in self?.showNote(message, isError: error) }
         dev.publish = { [weak self] event in self?.apply([event]) }
@@ -829,6 +831,7 @@ final class AppModel: ObservableObject {
                 if desktopRunning != running { desktopRunning = running }
             }
             refreshVisible()
+            checkUpdateNotice(now: now)
         }
         if expanded, !indexing, collectHistory, !showDemo, now.timeIntervalSince(lastIndex) > 45 {
             refreshHistory()
@@ -842,6 +845,7 @@ final class AppModel: ObservableObject {
         }
         if now.timeIntervalSince(lastRefresh) >= 45 {
             lastRefresh = now
+            updates.checkIfDue(now: now)
             updatePlan()
             if installed.contains(.codex), codexLiveEnabled {
                 codex.refreshUsage()
@@ -870,7 +874,7 @@ final class AppModel: ObservableObject {
                     case .session(let id):
                         if ![Phase.finished, .failed].contains(visible.sessions[id]?.phase ?? .idle) { dismissCue() }
                     case .conflict: if dev.conflicts.isEmpty { dismissCue() }
-                    case .deployment: break
+                    case .deployment, .update: break
                     }
                 }
             }
@@ -1112,6 +1116,32 @@ extension AppModel {
 
     func announce(_ event: IslandCue) {
         guard dev.completionAlerts, !showDemo, !expanded else { return }
+        presentCue(event)
+    }
+
+    func checkUpdateNotice(now: Date = Date()) {
+        guard !showDemo else { return }
+        if case .update(let shown) = cue?.target, !updates.automatic || updates.available != shown {
+            dismissCue()
+        }
+        guard let version = updates.reminder(now: now), let installed = updates.installed, prompt == nil else { return }
+        if expanded {
+            if selectedTab == .integrations && selectedSession == nil { updates.didPresent(version) }
+            return
+        }
+        guard cue == nil, waiting.isEmpty else { return }
+        updates.didPresent(version)
+        presentCue(.update(version, installed: installed), seconds: 12)
+    }
+
+    func remindTomorrow(_ event: IslandCue, now: Date = Date()) {
+        guard cue?.id == event.id, case .update(let version) = event.target else { return }
+        let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: now) ?? now.addingTimeInterval(86400)
+        updates.didPresent(version, remindAfter: tomorrow)
+        dismissCue()
+    }
+
+    private func presentCue(_ event: IslandCue, seconds: Int = 6) {
         dismissCue()
         cue = event
         if case .session(let id) = event.target, let finished = activity.sessions[id] {
@@ -1123,7 +1153,7 @@ extension AppModel {
             while !Task.isCancelled, self?.cue?.id == event.id {
                 do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
                 if self?.cueHovered == false { ticks += 1 }
-                if ticks >= 12 { break }
+                if ticks >= seconds * 2 { break }
             }
             if self?.cue?.id == event.id { self?.dismissCue() }
         }
@@ -1140,6 +1170,8 @@ extension AppModel {
     func showCue(_ cue: IslandCue) {
         dismissCue()
         switch cue.target {
+        case .update:
+            navigate(.integrations)
         case .session(let id):
             navigate(.activity)
             if activity.sessions[id] != nil { selectedSession = id }

@@ -464,7 +464,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 settle(0.21)
             }
             func click(_ x: CGFloat, _ y: CGFloat, expected tab: IslandTab, line: UInt = #line) throws {
-                let point = NSPoint(x: x + model.layout.shoulder, y: height - top - y)
+                let point = NSPoint(x: x + model.layout.shoulder, y: model.layout.height - top - y)
                 let stamp = ProcessInfo.processInfo.systemUptime
                 func mouse(_ type: NSEvent.EventType) -> NSEvent {
                     NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: stamp,
@@ -549,6 +549,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             try click(478, 318, expected: .activity)
             guard model.selectedSession == nil else { throw CocoaError(.coderInvalidValue) }
             print("Sample approval, missing-command lockout and decline passed")
+            model.setDemo(true)
+            guard let installed = SourceUpdates.Release(version: "0.3.0", build: "4"),
+                  let version = SourceUpdates.Release(version: "0.3.1", build: "5") else {
+                throw CocoaError(.coderInvalidValue)
+            }
+            model.expanded = false
+            model.layout = IslandLayout(width: 446, height: 126 + top, notchHeight: top,
+                                        notchWidth: notched ? 179 : 0, collapsedWidth: notched ? 287 : 0)
+            model.cue = .update(version, installed: installed)
+            position()
+            settle()
+            try click(223, 89, expected: .usage)
+            guard model.cue == nil else { throw CocoaError(.coderInvalidValue) }
+            model.cue = .update(version, installed: installed)
+            settle()
+            try click(355, 89, expected: .integrations)
+            guard model.cue == nil else { throw CocoaError(.coderInvalidValue) }
+            print("Remind tomorrow and Review update passed")
             model.setDemo(true)
         }
         panel.orderOut(nil)

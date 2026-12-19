@@ -10,7 +10,7 @@ enum DevPage: Equatable {
 
 struct IslandCue: Identifiable, Equatable {
     enum Target: Equatable {
-        case session(SessionKey), conflict, deployment(UUID)
+        case session(SessionKey), conflict, deployment(UUID), update(SourceUpdates.Release)
     }
     let id = UUID()
     let target: Target
@@ -18,6 +18,13 @@ struct IslandCue: Identifiable, Equatable {
     let title: String
     let line: String
     let failed: Bool
+
+    static func update(_ version: SourceUpdates.Release, installed: SourceUpdates.Release) -> Self {
+        let name = version.label(comparedTo: installed)
+        let current = installed.label(comparedTo: version)
+        return Self(target: .update(version), provider: nil, title: "OrbitCue \(name) is available",
+                    line: "You’re running \(current).", failed: false)
+    }
 }
 
 @MainActor

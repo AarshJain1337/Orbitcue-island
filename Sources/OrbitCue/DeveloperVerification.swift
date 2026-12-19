@@ -34,6 +34,9 @@ enum DeveloperVerification {
         let root = repo.resolvingSymlinksInPath().path
         let store = LocalStore(root: base.appendingPathComponent("store", isDirectory: true))
         try store.prepare()
+        #if !ORBITCUE_SPARKLE
+        try await verifyUpdateReminders(store: store)
+        #endif
         let model = AppModel(store: store)
         let hub = model.dev
         hub.start(store: store, filter: ProjectFilter())
@@ -276,5 +279,86 @@ enum DeveloperVerification {
         try require(model.selection?.id == live.id && model.prompt == nil, "Open matching session after send")
         print("Quick prompt destination, disconnected chat and provider/project isolation passed")
     }
+
+    #if !ORBITCUE_SPARKLE
+    private static func verifyUpdateReminders(store: LocalStore) async throws {
+        let suite = "dev.orbitcue.tests." + UUID().uuidString
+        guard let defaults = UserDefaults(suiteName: suite),
+              let installed = SourceUpdates.Release(version: "0.3.0", build: "4"),
+              let next = SourceUpdates.Release(version: "0.3.1", build: "5"),
+              let later = SourceUpdates.Release(version: "0.3.1", build: "6")
+        else { throw Failure("Update fixtures") }
+        defer { defaults.removePersistentDomain(forName: suite) }
+        var result: Result<SourceUpdates.Release, Error> = .success(next)
+        var reads = 0
+        func checker(_ current: SourceUpdates.Release) -> AppUpdates {
+            AppUpdates(defaults: defaults, installed: current) {
+                reads += 1
+                return try result.get()
+            }
+        }
+        let first = checker(installed)
+        let model = AppModel(store: store, updates: first)
+        model.dev.completionAlerts = false
+        model.expanded = true
+        first.start()
+        first.check()
+        try await wait("initial update") { !first.checking }
+        try require(first.automatic && first.available == next && reads == 1, "Coalesced automatic check")
+        let now = Date()
+        first.checkIfDue(now: now.addingTimeInterval(1800))
+        try require(!first.checking, "Throttle automatic reads")
+        model.checkUpdateNotice(now: now)
+        try require(model.cue == nil && first.reminder() == next, "Preserve expanded island")
+        model.expanded = false
+        model.cue = IslandCue(target: .conflict, provider: nil, title: "Conflict", line: "File", failed: false)
+        model.checkUpdateNotice(now: now)
+        try require(model.cue?.target == .conflict, "Keep existing completion")
+        model.dismissCue()
+        let key = SessionKey(.custom, "test-prompt")
+        model.dev.publish?(Event(key: key, kind: .waiting))
+        model.checkUpdateNotice(now: now)
+        try require(!model.waiting.isEmpty && model.cue == nil, "Do not cover a pending input")
+        model.dev.publish?(Event(key: key, kind: .finished))
+        model.checkUpdateNotice(now: now)
+        guard let notice = model.cue, notice.target == .update(next) else { throw Failure("Missing update alert") }
+        model.remindTomorrow(notice, now: now)
+        try require(model.cue == nil && first.reminder(now: now) == nil, "Snooze")
+        first.stop()
+
+        let resumed = checker(installed)
+        resumed.start()
+        try require(!resumed.checking && reads == 1 && resumed.available == next, "Reuse fresh verified metadata")
+        try require(resumed.reminder(now: now.addingTimeInterval(12 * 3600)) == nil, "Snooze across restart")
+        try require(resumed.reminder(now: now.addingTimeInterval(26 * 3600)) == next, "Remind next day")
+        result = .success(later)
+        resumed.checkIfDue(now: now.addingTimeInterval(3601))
+        try await wait("new build") { !resumed.checking }
+        try require(resumed.reminder() == later && reads == 2, "New version bypasses previous snooze")
+        resumed.didPresent(later)
+        resumed.stop()
+        let afterRestart = checker(installed)
+        afterRestart.start()
+        try require(afterRestart.reminder() == nil && afterRestart.available == later, "No repeat after restart")
+        result = .failure(DeveloperError.badResponse)
+        afterRestart.check()
+        try await wait("offline") { !afterRestart.checking }
+        try require(afterRestart.available == later && afterRestart.reminder() == nil, "Retain known version offline")
+        afterRestart.toggleChecks()
+        afterRestart.stop()
+        let disabled = checker(installed)
+        disabled.start()
+        disabled.checkIfDue(now: .distantFuture)
+        try require(!disabled.automatic && !disabled.checking && disabled.reminder() == nil, "Respect opt-out")
+        result = .success(installed)
+        disabled.check()
+        try await wait("manual check") { !disabled.checking }
+        try require(disabled.available == nil && reads == 4, "Manual check and withdrawn update")
+        disabled.toggleChecks()
+        disabled.stop()
+        try require(!disabled.checking && disabled.reminder() == nil, "Cancel on stop")
+        print("Update timing, alert priority, snooze, restart, newer builds, offline state and opt-out passed")
+    }
+    #endif
 }
 #endif

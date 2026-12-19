@@ -12,6 +12,8 @@ struct IntegrationsView: View {
                 if model.showDemo {
                     Text("Exit preview to change connections.").foregroundStyle(Palette.secondary)
                         .font(.system(size: 12)).padding(.leading, 6)
+                } else if model.updates.available != nil {
+                    UpdateControls(updates: model.updates)
                 }
                 agent(.codex)
                 agent(.claude)
@@ -39,7 +41,7 @@ struct IntegrationsView: View {
                     }
                 }.padding(13).surface()
                 preferences
-                if !model.showDemo { UpdateControls(updates: model.updates) }
+                if !model.showDemo && model.updates.available == nil { UpdateControls(updates: model.updates) }
                 HStack(alignment: .firstTextBaseline) {
                     VStack(alignment: .leading, spacing: 5) {
                         Text("OrbitCue " + (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""))
@@ -60,6 +62,7 @@ struct IntegrationsView: View {
                 }.padding(.horizontal, 7).padding(.top, 3).font(.system(size: 11.5, weight: .medium))
             }.dashboardPadding()
         }.scrollBounceBehavior(.basedOnSize)
+            .id(model.updates.available?.id)
     }
 
     private var divider: some View {
