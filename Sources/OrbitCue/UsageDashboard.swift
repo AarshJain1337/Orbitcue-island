@@ -35,16 +35,19 @@ struct UsageDashboard: View {
                             .contentShape(Rectangle())
                         }.buttonStyle(PressStyle())
                     }
-                    TimelineView(.periodic(from: .now, by: 20)) { context in
-                        HStack(alignment: .top, spacing: 9) {
-                            ForEach([Provider.claude, .codex], id: \.self) { provider in
-                                QuotaCard(model: model, provider: provider, now: context.date, selected: $selectedQuota)
+                    TimelineView(.periodic(from: .now, by: 10)) { context in
+                        VStack(spacing: 9) {
+                            HStack(alignment: .top, spacing: 9) {
+                                ForEach([Provider.claude, .codex], id: \.self) { provider in
+                                    QuotaCard(model: model, provider: provider, now: context.date, selected: $selectedQuota)
+                                }
+                            }
+                            if let provider = selectedQuota, let usage = model.usage(for: provider) {
+                                ResetDetails(provider: provider, reading: usage, pace: model.showDemo ? nil : model.pace,
+                                             account: provider == .codex && !model.showDemo ? model.codexAccount : nil,
+                                             now: context.date)
                             }
                         }
-                    }
-                    if let provider = selectedQuota, let usage = model.usage(for: provider) {
-                        ResetDetails(provider: provider, reading: usage, pace: model.showDemo ? nil : model.pace,
-                                     account: provider == .codex && !model.showDemo ? model.codexAccount : nil)
                     }
                     HStack(spacing: 9) {
                         ValueCard(model: model, showTokens: $showTokens, showCalculation: $showCalculation)
@@ -155,29 +158,42 @@ private struct QuotaCard: View {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 7) {
                     ProviderIcon(provider: provider, size: 17)
-                    Text(title).font(.system(size: 13.5, weight: .semibold)).lineLimit(1)
-                    Spacer(minLength: 3)
+                    Text(title).font(.system(size: 13.5, weight: .semibold)).fixedSize()
+                    Spacer(minLength: 4)
                     if let plan = reading?.plan ?? (provider == .claude && !model.showDemo ? model.claudePlan : nil),
                        !plan.isEmpty, plan != "unknown" {
                         Text(plan.replacingOccurrences(of: "_", with: " ").capitalized)
                             .font(.system(size: 10.5, weight: .semibold)).foregroundStyle(tint)
                             .lineLimit(1).padding(.horizontal, 7).padding(.vertical, 2)
                             .background(tint.opacity(0.135), in: Capsule())
-                    } else if let date = reading?.date, hasLimits {
-                        Text(Display.age(date, now: now)).font(.system(size: 10.5, weight: .medium))
-                            .foregroundStyle(Palette.secondary)
                     }
                 }
                 .frame(height: 18)
-                if let reading, hasLimits {
+                if let reading, let first = reading.limits.first {
                     ForEach(Array(reading.limits.prefix(2).enumerated()), id: \.offset) { _, limit in
-                        LimitMeter(limit: limit, tint: tint, now: now)
+                        LimitMeter(limit: limit, observation: reading.observation(for: limit, now: now),
+                                   tint: tint, now: now)
                             .padding(.top, 9)
                     }
                     if reading.limits.count == 1 {
-                        Spacer(minLength: 5)
-                        Text("Updated " + reading.date.formatted(date: .omitted, time: .shortened))
-                            .foregroundStyle(Palette.secondary).font(.system(size: 11))
+                        Text("Only one window reported")
+                            .foregroundStyle(Palette.secondary).font(.system(size: 11)).padding(.top, 11)
+                    }
+                    Spacer(minLength: 5)
+                    HStack(spacing: 4) {
+                        let observation = reading.observation(for: first, now: now)
+                        if let second = reading.limits.dropFirst().first,
+                           (second.sampledAt ?? reading.date) != observation.date {
+                            ReadingAge(observation: observation, prefix: first.shortLabel)
+                            Spacer(minLength: 0)
+                            ReadingAge(observation: reading.observation(for: second, now: now), prefix: second.shortLabel)
+                        } else {
+                            ReadingAge(observation: observation)
+                            Spacer(minLength: 0)
+                            if observation.isStale {
+                                Text("Stale").font(.system(size: 10.5, weight: .semibold)).foregroundStyle(Palette.amber)
+                            }
+                        }
                     }
                 } else {
                     Spacer(minLength: 5)
@@ -185,7 +201,7 @@ private struct QuotaCard: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .topLeading)
-            .frame(height: 93, alignment: .top)
+            .frame(height: 112, alignment: .top)
             .padding(.horizontal, 13)
             .padding(.vertical, 12)
             .surface(tint: tint)
@@ -215,7 +231,7 @@ private struct QuotaCard: View {
             }
             HStack(spacing: 4) {
                 Text(!connected ? "Set up integration" : !enabled ? "Enable live limits"
-                     : provider == .claude ? "Run a Claude Code turn for limits" : "Check connection")
+                     : provider == .claude ? "Requires a Claude Code response" : "Check connection")
                     .lineLimit(2).multilineTextAlignment(.leading)
                 Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold))
             }.font(.system(size: 11, weight: .medium)).foregroundStyle(tint)
@@ -223,11 +239,36 @@ private struct QuotaCard: View {
     }
 }
 
+private struct ReadingAge: View {
+    let observation: QuotaObservation
+    var prefix = "Updated"
+    var body: some View {
+        HStack(spacing: 3) {
+            if observation.isStale { Image(systemName: "clock.badge.exclamationmark").font(.system(size: 10)) }
+            Text(prefix + " " + observation.age).lineLimit(1).minimumScaleFactor(0.9)
+        }.font(.system(size: 10.5, weight: .medium).monospacedDigit())
+            .foregroundStyle(observation.isStale ? Palette.amber : Palette.secondary)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel((observation.isStale ? "Stale reading, " : "") + prefix + " " + observation.age)
+            .help(observation.isStale ? "Stale reading · last updated " + observation.age : "Updated " + observation.age)
+    }
+}
+
+private extension Limit {
+    var shortLabel: String {
+        switch label {
+        case "5-hour window": "Session"
+        case "Weekly window": "Week"
+        default: label.replacingOccurrences(of: " window", with: "")
+        }
+    }
+}
+
 private struct LimitMeter: View {
     let limit: Limit
+    let observation: QuotaObservation
     let tint: Color
     let now: Date
-    private var remaining: Double { 100 - limit.used }
     private var duration: TimeInterval? {
         switch limit.label {
         case "5-hour window": 5 * 3600
@@ -235,22 +276,17 @@ private struct LimitMeter: View {
         default: nil
         }
     }
-    private var name: String {
-        switch limit.label {
-        case "5-hour window": "Session"
-        case "Weekly window": "Week"
-        default: limit.label.replacingOccurrences(of: " window", with: "")
-        }
-    }
-
     var body: some View {
         let time = limit.reset?.timeIntervalSince(now)
-        let expired = (time ?? 1) <= 0
-        let color = remaining <= 10 ? Palette.red : tint
-        let value = remaining > 0 && remaining < 1 ? "<1%" : "\(Int(remaining.rounded()))%"
+        let expired = observation.hasReset
+        let remaining = observation.remaining ?? 0
+        let color = observation.isStale ? Palette.amber : remaining <= 10 ? Palette.red : tint
+        let value = remaining > 0 && remaining < 0.1 ? "<0.1%" :
+            remaining > 99.9 && remaining < 100 ? ">99.9%" :
+            remaining.formatted(.number.precision(.fractionLength(0...1))) + "%"
         return VStack(alignment: .leading, spacing: 4.5) {
             HStack(spacing: 5) {
-                Text(name).font(.system(size: 12, weight: .medium))
+                Text(limit.shortLabel).font(.system(size: 12, weight: .medium))
                 if let time, !expired {
                     HStack(spacing: 3) {
                         Image(systemName: "arrow.clockwise").font(.system(size: 9, weight: .medium))
@@ -260,16 +296,18 @@ private struct LimitMeter: View {
                     .foregroundStyle(Palette.secondary).lineLimit(1)
                 }
                 Spacer(minLength: 2)
-                Text(expired ? "Awaiting update" : value + " left")
+                Text(expired ? "Reset · no new reading" : value + " left")
                     .font(.system(size: expired ? 11 : 12.5, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(expired ? Palette.secondary : remaining <= 10 ? Palette.red : .white)
+                    .foregroundStyle(expired ? Palette.secondary : observation.isStale ? Palette.amber : remaining <= 10 ? Palette.red : .white)
+                    .minimumScaleFactor(0.9)
                     .layoutPriority(1)
             }.frame(height: 15).lineLimit(1)
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
                     Capsule().fill(.white.opacity(0.143))
                     if !expired, remaining > 0 {
-                        Capsule().fill(color).frame(width: max(3, geo.size.width * remaining / 100))
+                        Capsule().fill(color.opacity(observation.isStale ? 0.6 : 1))
+                            .frame(width: min(geo.size.width, max(3, geo.size.width * remaining / 100)))
                     }
                     if let duration, let time, time > 0, time < duration {
                         Capsule().fill(.white.opacity(0.86)).frame(width: 1.6)
@@ -287,6 +325,7 @@ private struct ResetDetails: View {
     let reading: Usage
     let pace: UsagePace?
     let account: CodexAccountActivity?
+    let now: Date
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
@@ -296,20 +335,26 @@ private struct ResetDetails: View {
                     .foregroundStyle(Palette.secondary)
             }
             ForEach(Array(reading.limits.enumerated()), id: \.offset) { _, limit in
+                let observation = reading.observation(for: limit, now: now)
                 HStack {
                     Text(limit.label)
+                    ReadingAge(observation: observation)
                     Spacer()
-                    Text(limit.reset.map { $0 > Date() ? $0.formatted(date: .abbreviated, time: .shortened) : "Awaiting update" } ?? "Time unavailable")
-                        .monospacedDigit()
+                    Text(limit.reset.map { (observation.hasReset ? "Reset " : "Resets ") +
+                        $0.formatted(date: .abbreviated, time: .shortened) } ?? "Reset time unavailable").monospacedDigit()
                 }
-                if let pace, let estimate = pace.projection(for: provider, limit: limit) {
+                if observation.hasReset {
+                    Text("No reading for the new window yet.").foregroundStyle(Palette.secondary)
+                } else if observation.isStale {
+                    Text("Stale reading · last known allowance").foregroundStyle(Palette.amber)
+                } else if let pace, let estimate = pace.projection(for: provider, limit: limit, now: now) {
                     let remaining = Int(estimate.leftAtReset.rounded())
                     let result = estimate.depletion.map { "May run out in " + Display.reset($0.timeIntervalSinceNow) }
                         ?? "About \(remaining)% left at reset"
                     Text(result + " · pace over " + Display.reset(estimate.span))
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(estimate.depletion == nil ? Palette.mint : Palette.amber)
-                } else if pace != nil && limit.used < 100 && (limit.reset ?? .distantPast) > Date() {
+                } else if pace != nil && limit.remaining > 0 && (limit.reset ?? .distantPast) > now {
                     Text("Forecast needs more recent usage.").font(.system(size: 11)).foregroundStyle(Palette.secondary)
                 }
             }
@@ -338,7 +383,7 @@ private struct ResetDetails: View {
                 }
             }
             Text(provider == .claude
-                 ? "Claude refreshes limits with its status line. Run a Claude Code turn to update a past reset."
+                 ? "Claude Code supplies limits after a response. There’s no background refresh. Run a turn to update OrbitCue or use /usage inside Claude Code."
                  : "The white tick marks how much of the time window remains.")
                 .foregroundStyle(Palette.secondary)
                 .fixedSize(horizontal: false, vertical: true)

@@ -46,6 +46,16 @@ enum PreviewRenderer {
         try save("collapsed", expanded: false)
         try save("usage")
         try save("history", height: 806)
+        let now = Date()
+        let old = now.addingTimeInterval(-19 * 3600)
+        let expired = Limit(label: "5-hour window", used: 89, reset: now.addingTimeInterval(-15 * 3600), sampledAt: old)
+        let week = Limit(label: "Weekly window", used: 65, reset: now.addingTimeInterval(2 * 86400))
+        model.previewUsage(Usage(limits: [expired, week], date: old, plan: "Pro"), for: .claude)
+        model.previewUsage(Usage(limits: [week], date: old, plan: "Business"), for: .codex)
+        try save("quota-stale")
+        model.previewUsage(Usage(limits: [expired, week], date: now, plan: "Pro"), for: .claude)
+        try save("quota-partial")
+        model.setDemo(true)
         model.selectedTab = .activity
         try save("sessions")
         model.selectedSession = model.waiting.first?.id

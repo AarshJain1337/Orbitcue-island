@@ -48,7 +48,9 @@ A follow-up starts a new turn or steers a known running turn. Command decisions 
 
 Unanswered prompts return to Claude after 110 seconds. If OrbitCue is closed, previewing sample data, or disconnected, the hook lets Claude handle the question. Embedded clients that skip the hook keep their own prompt.
 
-**Live limits** uses Claude Code’s status line. OrbitCue can wrap a command-based status line and restore the previous command when you turn it off. It reads the plan label from `claude auth status --json` and discards the account output. Reopen the CLI and run a turn to refresh quota readings. This setting is separate from local usage history.
+**Live limits** uses [Claude Code’s status line](https://code.claude.com/docs/en/statusline). OrbitCue can wrap a command-based status line and restore the previous command when you turn it off. Claude sends eligible windows after an API response and may omit either one. Reopen Claude Code after enabling the integration and run a turn. This setting is independent of local usage history.
+
+**Claude has no supported background refresh in the tested CLI (2.1.353).** The [interactive `/usage` view](https://code.claude.com/docs/en/commands) shows plan limits. `/status` shows account and connection information. The [CLI](https://code.claude.com/docs/en/cli-reference) exposes a sign-in and plan check via `claude auth status --json`. OrbitCue discards its output after reading the plan. We found no documented standalone quota command or supported local quota cache. Refreshing OrbitCue won’t spend a turn, read authentication tokens, or query private endpoints. If the card is old, use `/usage` to check directly or run a Claude Code turn for the next status-line reading.
 
 **Terminal replies** use an opt-in channel. Choose **Copy command** in OrbitCue, review it, and run it in the intended project. Append `--resume <session-uuid>` to resume an exact session. Claude will ask for channel consent. The launcher opts into the development channel using `--dangerously-load-development-channels server:orbitcue`. Only grant consent to a build you trust.
 
@@ -140,7 +142,11 @@ Session search appears when there are more than five entries. **Clear recent** h
 
 ## Usage and estimates
 
-Click a provider to see the last reading and exact reset times. Expired windows wait for a new reading. Hover over a chart bar to inspect a day or click it to hold the selection. The activity grid always covers 13 weeks, independent of the selected chart period. Hover over a square for the provider split.
+Each card shows when its quota was observed. After **15 minutes**, amber marks a stale value. If Claude updates only one window, each window keeps its own age. OrbitCue uses the supplied observation timestamp when available and otherwise records when the status line arrived. An older sample cannot replace a newer one. Session token or cost updates alone never refresh the age of a quota.
+
+At the reset time, **Reset · no new reading** replaces the percentage until a provider reports the next window. A passed reset alone does not establish how much quota is now available. The collapsed notch omits stale and expired readings. Click a provider to see exact times. Cached windows age out individually after seven days.
+
+Hover over a chart bar to inspect a day or click it to hold the selection. The activity grid always covers 13 weeks, independent of the selected chart period. Hover over a square for the provider split.
 
 With local history on, a forecast uses increases in the reported percentage over at least five minutes for a session or thirty minutes for a week. It estimates when the allowance will run out or what will remain at reset if that pace continues. Readings must be recent and from the same window. A reset or a decrease in reported use starts a new estimate. Missing or stale evidence leaves the estimate unavailable.
 

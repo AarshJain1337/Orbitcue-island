@@ -928,6 +928,16 @@ final class AppModel: ObservableObject {
             .first { FileManager.default.fileExists(atPath: $0.path) }
     }
 
+    #if DEBUG
+    // Let the offscreen renderer inspect stale and partial readings without a
+    // connected account or a persistent quota store.
+    func previewUsage(_ reading: Usage, for provider: Provider) {
+        guard showDemo else { return }
+        activity.removeUsage(provider)
+        activity.apply(Event(key: .init(provider, "sample"), kind: .usage, usage: reading))
+    }
+    #endif
+
     private func examples() -> Activity {
         let now = Date()
         let key = SessionKey(.claude, "sample-claude")

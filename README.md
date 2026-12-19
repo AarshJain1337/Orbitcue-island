@@ -59,7 +59,7 @@ Press **⌥ Space** to draft a message from any app. Choose the exact connected 
   <img src="docs/approval.png" width="48%" alt="A sample command review showing the full command and the Decline and Allow once buttons">
 </p>
 
-In **Usage**, the colored bars show the remaining allowance. The white tick shows how much of the reset window is left. Click a provider for reset times and a pace estimate once enough readings arrive. Choose 7, 30, or 90 days, switch between tokens and estimated API value, or scroll down for model and project breakdowns.
+In **Usage**, the colored bars show the remaining allowance. Each card shows the age of its readings. Amber marks values at least 15 minutes old. Once the reset time passes, the card hides the old percentage until a new reading arrives. The white tick shows how much of the window remains. Click a provider for reset times and a pace estimate. Choose 7, 30, or 90 days, switch between tokens and estimated API value, or scroll down for model and project breakdowns.
 
 API values estimate what the recorded tokens would cost at standard rates. Your subscription bill can differ. [How the estimates work](docs/GUIDE.md#usage-and-estimates)
 

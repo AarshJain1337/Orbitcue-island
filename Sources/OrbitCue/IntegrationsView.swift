@@ -101,7 +101,7 @@ struct IntegrationsView: View {
                     setting("Inline questions", subtitle: "Answer here first. Unanswered prompts return to Claude.") {
                         toggle("Inline Claude questions", isOn: model.inlineQuestions) { model.toggleQuestions(.claude) }
                     }
-                    setting("Live limits", subtitle: model.claudeUsageEnabled ? "Refreshes with the Claude Code status line." : "Read limits from the Claude Code status line.") {
+                    setting("Live limits", subtitle: model.claudeUsageEnabled ? "Updates from the status line after a Claude Code response. No background refresh." : "Read limits from the Claude Code status line.") {
                         toggle("Claude usage", isOn: model.claudeUsageEnabled, action: model.toggleClaudeUsage)
                     }
                     setting("Terminal replies", subtitle: model.actionableChannels.isEmpty

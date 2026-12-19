@@ -238,17 +238,24 @@ struct IslandView: View {
 private struct IdleMeter: View {
     @ObservedObject var model: AppModel
     var body: some View {
-        let limits = [Provider.claude, .codex].compactMap { provider -> (Provider, Limit)? in
-            guard let limit = model.usage(for: provider)?.limits.first,
-                  limit.reset.map({ $0 > Date() }) ?? true else { return nil }
-            return (provider, limit)
+        TimelineView(.periodic(from: .now, by: 10)) { context in
+            rings(now: context.date)
         }
-        HStack(spacing: 4) {
+    }
+
+    private func rings(now: Date) -> some View {
+        let limits = [Provider.claude, .codex].compactMap { provider -> (Provider, Double)? in
+            guard let usage = model.usage(for: provider), let limit = usage.limits.first else { return nil }
+            let observation = usage.observation(for: limit, now: now)
+            guard !observation.isStale, let remaining = observation.remaining else { return nil }
+            return (provider, remaining)
+        }
+        return HStack(spacing: 4) {
             if limits.isEmpty { Circle().fill(Palette.secondary).frame(width: 4, height: 4) }
-            ForEach(limits, id: \.0) { provider, limit in
+            ForEach(limits, id: \.0) { provider, remaining in
                 ZStack {
                     Circle().stroke(Color.white.opacity(0.18), lineWidth: 2)
-                    Circle().trim(from: 0, to: 1 - limit.used / 100)
+                    Circle().trim(from: 0, to: remaining / 100)
                         .stroke(Palette.tint(provider), style: StrokeStyle(lineWidth: 2, lineCap: .round))
                         .rotationEffect(.degrees(-90))
                 }.frame(width: 10, height: 10)
