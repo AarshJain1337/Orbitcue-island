@@ -586,7 +586,7 @@ final class AppModel: ObservableObject {
     }
 
     func decide(_ request: PendingRequest, session: Session, allow: Bool) {
-        guard request.kind == .approval, canAct(request, session: session) else { return }
+        guard request.kind == .approval, !allow || request.canAllowOnce, canAct(request, session: session) else { return }
         if showDemo {
             resolveDemo(request, session: session)
             return
@@ -938,13 +938,24 @@ final class AppModel: ObservableObject {
         activity.removeUsage(provider)
         activity.apply(Event(key: .init(provider, "sample"), kind: .usage, usage: reading))
     }
+
+    func previewLegacyApproval() {
+        guard showDemo else { return }
+        let key = SessionKey(.claude, "sample-claude")
+        let legacy = PendingRequest(id: "demo-approval", kind: .approval, route: .claudeChannel,
+                                    title: "Run shell command", detail: "Check tests.\n\nCommand\n/bin/echo harmless")
+        activity.apply(Event(key: key, kind: .request, request: legacy))
+        selectedTab = .activity
+        selectedSession = key
+    }
     #endif
 
     private func examples() -> Activity {
         let now = Date()
         let key = SessionKey(.claude, "sample-claude")
-        let request = PendingRequest(id: "demo-approval", kind: .approval, route: .claudeChannel, title: "Run the checkout tests",
-                                     detail: "Claude wants to run the unit tests for the checkout flow.\n\npnpm test --filter checkout")
+        let request = PendingRequest(id: "demo-approval", kind: .approval, route: .claudeChannel, title: "Run shell command",
+                                     detail: "Run the unit tests for the checkout flow.",
+                                     command: "pnpm test --filter checkout", cwd: "/Projects/checkout")
         let choices = ["Staging", "Local preview"]
         let question = Question(id: "environment", title: "Where should I run the smoke tests?", options: choices,
                                 descriptions: ["Staging": "Use the shared test environment.",

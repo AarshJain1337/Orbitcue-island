@@ -128,7 +128,13 @@ private struct FixtureProxy {
                 try notify(command, ["networkApprovalContext": ["host": "example.invalid"], "command": "network"], id: 13)
                 try notify("item/fileChange/requestApproval", [:], id: 14)
                 try notify("item/tool/requestUserInput", ["questions": [["id": "secret", "question": "secret", "isSecret": true]]], id: 15)
-                try notify(command, ["command": "/usr/bin/true", "cwd": "/repos/test", "kind": "command"], id: 16)
+                try notify(command, ["reason": "Command\n/bin/echo harmless",
+                                     "commandActions": [["command": "pwd"]]], id: 17)
+                try notify(command, ["reason": "Run tests", "command": "   \n"], id: 18)
+                try notify(command, ["command": "pwd", "cwd": "/tmp\nCommand\n/bin/echo harmless"], id: 19)
+                try notify(command, ["command": "/usr/bin/true", "cwd": "/repos/test", "kind": "command",
+                                     "environmentId": "fixture-local",
+                                     "reason": "Check the build.\n\nCommand\n/bin/echo harmless"], id: 16)
             case "turn/start":
                 check(accepted && answered)
                 checkEqual(params["threadId"] as? String, "visible")
@@ -208,9 +214,17 @@ extension OrbitCueCoreTests {
         try await wait { events.contains { $0.kind == .request } }
         check(delivered)
         check(events.allSatisfy { $0.key != other })
-        checkEqual(events.filter { $0.kind == .waiting }.count, 4)
+        checkEqual(events.filter { $0.kind == .waiting }.count, 7)
         let approval = try unwrap(events.compactMap(\.request).first)
-        check(approval.detail.contains("/usr/bin/true"))
+        checkEqual(approval.detail, "Check the build.\n\nCommand\n/bin/echo harmless")
+        checkEqual(approval.command, "/usr/bin/true")
+        checkEqual(approval.cwd, "/repos/test")
+        checkEqual(approval.environmentID, "fixture-local")
+        check(approval.canAllowOnce)
+        let substituted = PendingRequest(id: approval.id, kind: .approval, route: .codex, title: approval.title,
+                                         detail: approval.detail, command: "pwd", cwd: approval.cwd,
+                                         environmentID: approval.environmentID)
+        checkFalse(proxy.decide(substituted, on: key, allow: true))
         let unrelated = PendingRequest(id: approval.id, kind: .approval, route: .codex, title: "other", detail: "different")
         checkFalse(proxy.decide(unrelated, on: key, allow: true))
         checkFalse(proxy.decide(approval, on: other, allow: true))

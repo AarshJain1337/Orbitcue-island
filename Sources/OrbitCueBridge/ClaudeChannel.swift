@@ -8,11 +8,7 @@ final class ClaudeChannel {
     private let connection = UUID().uuidString
     private let connectedAt = Date()
     private let queue = DispatchQueue(label: "orbitcue.claude.channel")
-    private struct Approval {
-        let ticket: String
-        let expiry: Date
-    }
-    private var openRequests: [String: Approval] = [:]
+    private var openRequests: [String: PendingRequest] = [:]
     private var connected = false
     private var lastHeartbeat = Date.distantPast
     private var sentMessage: String?
@@ -85,24 +81,22 @@ final class ClaudeChannel {
             let summary = params["description"] as? String ?? ""
             let preview = params["input_preview"] as? String ?? ""
             if let previous = openRequests.removeValue(forKey: id) {
-                publish(.resolved, requestID: previous.ticket)
+                publish(.resolved, requestID: previous.id)
             }
-            let detail = [summary, preview].filter { !$0.isEmpty }.joined(separator: "\n\n")
-            guard !preview.isEmpty, !preview.contains("code points elided"),
-                  detail.utf8.count <= 20_000, name.utf8.count <= 256,
-                  !preview.contains("(value unserializable)"), !preview.contains("[REDACTED]") else {
+            let request = PendingRequest(id: UUID().uuidString, kind: .approval, route: .claudeChannel,
+                                         title: "Run shell command", detail: summary,
+                                         command: PendingRequest.claudeBashCommand(tool: name, preview: preview),
+                                         cwd: FileManager.default.currentDirectoryPath,
+                                         expires: Date().addingTimeInterval(120))
+            guard summary.utf8.count <= 20_000, request.canAllowOnce else {
                 publish(.waiting, detail: "Review the complete tool request in Claude Code")
                 return
             }
-            let expiry = Date().addingTimeInterval(120)
-            let ticket = UUID().uuidString
-            openRequests[id] = Approval(ticket: ticket, expiry: expiry)
-            let request = PendingRequest(id: ticket, kind: .approval, route: .claudeChannel, title: "Run " + name,
-                                         detail: detail, expires: expiry)
+            openRequests[id] = request
             publish(.request, request: request)
         case "notifications/claude/channel/permission_resolved", "notifications/claude/channel/permission_cancelled":
             if let id = params["request_id"] as? String, let request = openRequests.removeValue(forKey: id) {
-                publish(.resolved, requestID: request.ticket)
+                publish(.resolved, requestID: request.id)
             }
         default:
             if let id = message["id"] {
@@ -114,7 +108,7 @@ final class ClaudeChannel {
     private func tick() {
         guard connected else { return }
         let now = Date()
-        openRequests = openRequests.filter { $0.value.expiry > now }
+        openRequests = openRequests.filter { ($0.value.expires ?? .distantPast) > now }
         if now.timeIntervalSince(lastHeartbeat) > 1.5 {
             try? store.setHeartbeat(ChannelPresence(id: connection, session: session, host: host,
                                                     directory: FileManager.default.currentDirectoryPath,
@@ -124,7 +118,8 @@ final class ClaudeChannel {
         for action in store.receiveActions(connection: connection) where action.session == session {
             switch action.kind {
             case .allow, .deny:
-                guard let request = action.request, let id = openRequests.first(where: { $0.value.ticket == request })?.key,
+                guard let request = action.request, let id = openRequests.first(where: { $0.value.id == request })?.key,
+                      action.kind == .deny || openRequests[id]?.canAllowOnce == true,
                       openRequests.removeValue(forKey: id) != nil else { continue }
                 write(["method": "notifications/claude/channel/permission",
                        "params": ["request_id": id, "behavior": action.kind.rawValue]])

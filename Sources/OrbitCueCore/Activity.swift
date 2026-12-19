@@ -148,16 +148,25 @@ public struct PendingRequest: Codable, Hashable, Identifiable {
     public let route: Route
     public let title: String
     public let detail: String
+    // Older events may contain only a free-form explanation. Never extract
+    // a command or a directory from that text.
+    public let command: String?
+    public let cwd: String?
+    public let environmentID: String?
     public let questions: [Question]
     public let expires: Date?
 
     public init(id: String, kind: Kind, route: Route, title: String, detail: String,
+                command: String? = nil, cwd: String? = nil, environmentID: String? = nil,
                 questions: [Question] = [], expires: Date? = nil) {
         self.id = id
         self.kind = kind
         self.route = route
         self.title = title
         self.detail = detail
+        self.command = command
+        self.cwd = cwd
+        self.environmentID = environmentID
         self.questions = questions
         self.expires = expires
     }

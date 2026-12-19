@@ -201,7 +201,8 @@ struct SessionDetail: View {
                     if let usage = model.history.sessions[session.id], usage.totals.tokens > 0 {
                         sessionUsage(usage)
                     }
-                    if let directory = session.directory {
+                    if let directory = session.directory,
+                       !session.requests.contains(where: { $0.canAllowOnce && $0.cwd == directory }) {
                         HStack(spacing: 6) {
                             Image(systemName: "folder")
                             Text(directory).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
@@ -325,7 +326,10 @@ private struct RequestView: View {
         VStack(alignment: .leading, spacing: 10) {
             Label(request.title, systemImage: request.kind == .approval ? "shield.lefthalf.filled" : "questionmark.bubble")
                 .font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.amber)
-            if !request.detail.isEmpty {
+            if request.kind == .approval {
+                CommandReview(request: request, copyFolder: request.cwd != nil && request.cwd == session.directory
+                              ? { model.copyProjectPath(session) } : nil)
+            } else if !request.detail.isEmpty {
                 Text(request.detail)
                     .font(.system(size: 12, design: .monospaced))
                     .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
@@ -339,7 +343,7 @@ private struct RequestView: View {
                         Button("Decline") { model.decide(request, session: session, allow: false) }
                             .buttonStyle(IslandButton())
                         Button("Allow once") { model.decide(request, session: session, allow: true) }
-                            .buttonStyle(IslandButton(primary: true)).disabled(request.detail.isEmpty)
+                            .buttonStyle(IslandButton(primary: true)).disabled(!request.canAllowOnce)
                     }
                 } else {
                     ForEach(request.questions) { question in
@@ -381,6 +385,59 @@ private struct RequestView: View {
                     .font(.system(size: 11.5, weight: .medium)).foregroundStyle(Palette.secondary)
             }
         }.padding(13).frame(maxWidth: .infinity, alignment: .leading).surface(tint: Palette.amber, radius: 14)
+    }
+}
+
+private struct CommandReview: View {
+    let request: PendingRequest
+    let copyFolder: (() -> Void)?
+
+    var body: some View {
+        let explanation = request.agentExplanation
+        if !explanation.isEmpty {
+            HStack(alignment: .firstTextBaseline, spacing: 7) {
+                Text(request.route == .codex ? "Codex says" : "Claude says")
+                    .fontWeight(.medium).fixedSize()
+                Text(verbatim: "“" + explanation + "”").italic()
+                    .lineLimit(3).textSelection(.enabled)
+            }
+            .font(.system(size: 12)).foregroundStyle(Palette.secondary)
+        }
+        VStack(alignment: .leading, spacing: 7) {
+            if request.canAllowOnce, let command = request.command {
+                if let environment = request.environmentID { context("Environment", environment) }
+                HStack(spacing: 6) {
+                    context(request.route == .claudeChannel ? "Channel folder" : "Working directory",
+                            request.cwd ?? "Not supplied")
+                    if let copyFolder {
+                        Spacer(minLength: 0)
+                        IconAction(symbol: "doc.on.doc", label: "Copy project path", action: copyFolder)
+                    }
+                }
+                Divider()
+                Label("Command", systemImage: "terminal")
+                    .font(.system(size: 11, weight: .semibold)).foregroundStyle(Palette.secondary)
+                Text(verbatim: command)
+                    .font(.system(size: 12.5, weight: .medium, design: .monospaced))
+                    .lineLimit(nil).fixedSize(horizontal: false, vertical: true)
+                    .textSelection(.enabled)
+            } else {
+                Label("Full command unavailable. Review in the source app.", systemImage: "exclamationmark.triangle")
+                    .font(.system(size: 12, weight: .medium)).foregroundStyle(Palette.amber)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .environment(\.layoutDirection, .leftToRight)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(11).background(.black.opacity(0.75), in: RoundedRectangle(cornerRadius: 10))
+    }
+
+    private func context(_ title: String, _ value: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(title).font(.system(size: 11, weight: .medium)).foregroundStyle(Palette.secondary).fixedSize()
+            Text(verbatim: value).font(.system(size: 11.5, design: .monospaced))
+                .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+        }
     }
 }
 

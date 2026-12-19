@@ -38,6 +38,8 @@ OrbitCue uses the installed CLI to attach to the shared server. When the daemon 
 
 A follow-up starts a new turn or steers a known running turn. Command decisions are scoped to the original session, connection, and request. OrbitCue can send a single approval or decline and answer supported non-secret questions. File changes, network grants, secret inputs, and incomplete requests stay in the source app.
 
+Read the **Command** box before choosing **Allow once**. The quote above it is the agent’s explanation and may be misleading. OrbitCue displays the provider’s command verbatim, alongside the working directory and environment when supplied. Explanations, command summaries and older saved events without a command cannot enable approval.
+
 [Codex App Server](https://developers.openai.com/codex/app-server/) · [Codex hooks](https://developers.openai.com/codex/hooks/)
 
 ## Claude Code
@@ -54,7 +56,7 @@ Unanswered prompts return to Claude after 110 seconds. If OrbitCue is closed, pr
 
 **Terminal replies** use an opt-in channel. Choose **Copy command** in OrbitCue, review it, and run it in the intended project. Append `--resume <session-uuid>` to resume an exact session. Claude will ask for channel consent. The launcher opts into the development channel using `--dangerously-load-development-channels server:orbitcue`. Only grant consent to a build you trust.
 
-A channel request expires after two minutes. Redacted and incomplete tool previews stay in Claude Code. A decision made in the source app can clear the corresponding action in OrbitCue. To use a freshly built helper, restart the channel.
+A channel request expires after two minutes. OrbitCue accepts only complete Bash requests with a single command in the tool arguments. Other tools, sandbox overrides, and ambiguous or redacted previews stay in Claude Code. **Channel folder** is where the channel started. A shell can change directories during the session. A decision made in the source app can clear the corresponding action in OrbitCue. To use a freshly built helper, restart the channel.
 
 [Claude Code channels](https://code.claude.com/docs/en/channels-reference) · [Status-line fields](https://code.claude.com/docs/en/statusline)
 

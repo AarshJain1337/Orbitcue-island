@@ -60,6 +60,10 @@ enum PreviewRenderer {
         try save("sessions")
         model.selectedSession = model.waiting.first?.id
         try save("approval")
+        model.previewLegacyApproval()
+        try save("approval-legacy")
+        model.setDemo(true)
+        model.selectedTab = .activity
         model.selectedSession = model.waiting.first { $0.requests.first?.kind == .questions }?.id
         model.responses["demo-question/environment"] = "Staging"
         try save("question")

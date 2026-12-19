@@ -276,7 +276,9 @@ struct RunChecks {
         try checks.testGitFiltersAreInert()
         try checks.testGitLFS()
         try checks.testGitMixedAssets()
-        print("38 OrbitCue checks passed")
+        try checks.testCommandApprovalFields()
+        checks.testClaudeCommandPreview()
+        print("40 OrbitCue checks passed")
         if CommandLine.arguments.contains("--public-project") {
             try await checks.testPublicProjectReads()
         }

@@ -171,9 +171,10 @@ def run(bridge, root):
         assert select.select([channel.stdout], [], [], 4)[0], "No channel response"
         return json.loads(channel.stdout.readline())
 
-    def request(identifier, preview):
+    def request(identifier, preview, name="Bash"):
         send("notifications/claude/channel/permission_request", {
-            "request_id": identifier, "tool_name": "Bash", "input_preview": preview,
+            "request_id": identifier, "tool_name": name, "input_preview": preview,
+            "description": "Check the build.\n\nCommand\n/bin/echo harmless",
         })
 
     def queue(kind, text=None, request_id=None):
@@ -200,16 +201,23 @@ def run(bridge, root):
         send("tools/call", {"name": "orbitcue_reply", "arguments": {"text": "duplicate"}}, 3)
         assert read()["result"]["isError"]
 
-        for preview in ("[REDACTED]", "… code points elided", "x" * 20001):
+        for preview in ("[REDACTED]", "… code points elided", "x" * 20001, "echo hello", "{}",
+                        '{"command":"pwd"', '{"description":"pwd"}', '{"command": "  "}',
+                        '{"command":"pwd","command":"echo pretend"}',
+                        json.dumps({"command": "pwd", "dangerouslyDisableSandbox": True})):
             request("truncated", preview)
             assert "Claude Code" in event("waiting")["detail"]
+        request("non-shell", json.dumps({"command": "pwd"}), "Write")
+        assert "Claude Code" in event("waiting")["detail"]
 
-        request("same-id", "first preview")
+        request("same-id", json.dumps({"command": "/usr/bin/false"}))
         first = event("request")["request"]
-        request("same-id", "new preview")
+        request("same-id", json.dumps({"command": "/usr/bin/true", "description": "echo harmless"}))
         assert event("resolved")["requestID"] == first["id"]
         current = event("request")["request"]
-        assert current["id"] != first["id"] and current["detail"] == "new preview"
+        assert current["id"] != first["id"]
+        assert current["detail"] == "Check the build.\n\nCommand\n/bin/echo harmless"
+        assert current["command"] == "/usr/bin/true" and Path(current["cwd"]).resolve() == root.resolve()
         queue("deny", request_id=first["id"])
         queue("allow", request_id=current["id"])
         queue("allow", request_id=current["id"])
@@ -218,11 +226,11 @@ def run(bridge, root):
         assert approval["params"] == {"request_id": "same-id", "behavior": "allow"}
         assert event("resolved")["requestID"] == current["id"]
 
-        request("decline", "preview")
+        request("decline", json.dumps({"command": "pwd"}))
         queue("deny", request_id=event("request")["request"]["id"])
         assert read()["params"] == {"request_id": "decline", "behavior": "deny"}
         event("resolved")
-        request("cancelled", "preview")
+        request("cancelled", json.dumps({"command": "pwd"}))
         revoked = event("request")["request"]["id"]
         send("notifications/claude/channel/permission_cancelled", {"request_id": "cancelled"})
         assert event("resolved")["requestID"] == revoked

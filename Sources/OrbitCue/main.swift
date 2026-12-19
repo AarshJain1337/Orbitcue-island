@@ -535,6 +535,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             try click(54, 25, expected: .usage)
             guard model.prompt == nil else { throw CocoaError(.coderInvalidValue) }
             print("First click, Sessions, Usage, Dev, prompt, settings and back passed with notch height \(Int(top))")
+            model.previewLegacyApproval()
+            settle()
+            guard let legacy = model.selectedSession else { throw CocoaError(.coderInvalidValue) }
+            try click(478, 255, expected: .activity)
+            guard model.selectedSession == legacy else { throw CocoaError(.coderInvalidValue) }
+            try click(393, 255, expected: .activity)
+            guard model.selectedSession == nil else { throw CocoaError(.coderInvalidValue) }
+            model.setDemo(true)
+            model.selectedTab = .activity
+            model.selectedSession = legacy
+            settle()
+            try click(478, 318, expected: .activity)
+            guard model.selectedSession == nil else { throw CocoaError(.coderInvalidValue) }
+            print("Sample approval, missing-command lockout and decline passed")
+            model.setDemo(true)
         }
         panel.orderOut(nil)
     }

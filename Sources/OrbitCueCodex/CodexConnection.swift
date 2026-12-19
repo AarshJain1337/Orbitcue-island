@@ -273,7 +273,8 @@ package final class CodexConnection {
     }
 
     package func decide(_ request: PendingRequest, on session: SessionKey, allow: Bool) -> Bool {
-        guard request.kind == .approval, canRespond(to: request, on: session), let ticket = tickets[request.id],
+        guard request.kind == .approval, !allow || request.canAllowOnce,
+              canRespond(to: request, on: session), let ticket = tickets[request.id],
               write(["id": ticket.wireID, "result": ["decision": allow ? "accept" : "decline"]]) else { return false }
         tickets.removeValue(forKey: request.id)
         return true
@@ -534,23 +535,28 @@ package final class CodexConnection {
               !projectFilter.excludes(params["cwd"] as? String), let wire = wireKey(id) else { return }
         let key = SessionKey(.codex, thread)
         let identifier = ticketID(wire, key)
+        if tickets.removeValue(forKey: identifier) != nil {
+            onEvent?(Event(key: key, kind: .resolved, requestID: identifier))
+        }
         let pending: PendingRequest
         switch method {
         case "item/commandExecution/requestApproval", "item/fileChange/requestApproval":
             let file = method.contains("fileChange")
             // File changes without the actual proposed diff and network grants belong in the source UI.
-            guard !file, (params["kind"] as? String ?? "command") == "command",
+            let request = PendingRequest(id: identifier, kind: .approval, route: .codex, title: "Run shell command",
+                                         detail: params["reason"] as? String ?? "",
+                                         command: params["command"] as? String, cwd: params["cwd"] as? String,
+                                         environmentID: params["environmentId"] as? String)
+            guard !file, request.canAllowOnce, request.detail.utf8.count <= 20_000,
+                  (params["kind"] == nil || params["kind"] is NSNull || params["kind"] as? String == "command"),
                   (params["networkApprovalContext"] == nil || params["networkApprovalContext"] is NSNull),
                   (params["additionalPermissions"] == nil || params["additionalPermissions"] is NSNull),
-                  let command = params["command"] as? String, !command.isEmpty, command.utf8.count <= 20_000 else {
+                  (params["cwd"] == nil || params["cwd"] is NSNull || request.cwd != nil),
+                  (params["environmentId"] == nil || params["environmentId"] is NSNull || request.environmentID != nil) else {
                 emit(.waiting, key, detail: "Review approval in the source app")
                 return
             }
-            let directory = (params["cwd"] as? String).map { "Working directory: " + $0 }
-            let environment = (params["environmentId"] as? String).map { "Environment: " + $0 }
-            let detail = [params["reason"] as? String, environment, directory, command].compactMap { $0 }.joined(separator: "\n\n")
-            pending = PendingRequest(id: identifier, kind: .approval, route: .codex, title: "Run shell command",
-                                     detail: detail)
+            pending = request
         case "item/tool/requestUserInput":
             let raw = params["questions"] as? [[String: Any]] ?? []
             let questions = raw.compactMap { value -> Question? in
