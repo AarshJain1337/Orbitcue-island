@@ -143,6 +143,32 @@ extension OrbitCueCoreTests {
         }
     }
 
+    func testUpdateMetadata() throws {
+        func plist(version: String = "0.3.1", build: Any = "5", app: String = "dev.orbitcue.mac") throws -> Data {
+            try PropertyListSerialization.data(fromPropertyList: [
+                "CFBundleIdentifier": app, "CFBundleShortVersionString": version, "CFBundleVersion": build,
+                "SUFeedURL": "https://invalid.example/fake", "CFBundleExecutable": "ignored"
+            ], format: .xml, options: 0)
+        }
+        let installed = try SourceUpdates.release(from: plist())
+        checkEqual(installed.id, "0.3.1+5")
+        checkEqual(SourceUpdates.Release(id: installed.id), installed)
+        let rebuild = try SourceUpdates.release(from: plist(build: "6"))
+        check(rebuild.newer(than: installed))
+        checkEqual(rebuild.label(comparedTo: installed), "0.3.1 (build 6)")
+        checkFalse(installed.newer(than: installed))
+        checkFalse(installed.newer(than: rebuild))
+        checkFalse(try SourceUpdates.release(from: plist(version: "0.3.0", build: "99")).newer(than: installed))
+        check(try SourceUpdates.release(from: plist(version: "0.10.0", build: "1")).newer(than: installed))
+        for invalid in try [plist(app: "other.app"), plist(version: "1.0 beta"), plist(build: 6),
+                            plist(build: "6\n"), plist(build: "-3"), plist(build: "1234567890"),
+                            Data(repeating: 65, count: 65_536), Data("not a plist".utf8)] {
+            checkNil(try? SourceUpdates.release(from: invalid))
+        }
+        checkEqual(SourceUpdates.guide.host, "github.com")
+        checkEqual(SourceUpdates.guide.scheme, "https")
+    }
+
     func testPublicProjectReads() async throws {
         let version = try await SourceUpdates.latest()
         check(SourceUpdates.version(version) != nil)
