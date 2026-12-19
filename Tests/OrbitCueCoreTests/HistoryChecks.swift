@@ -62,6 +62,7 @@ extension OrbitCueCoreTests {
         let now = Date()
         let date = ISO8601DateFormatter().string(from: now)
         let before = ISO8601DateFormatter().string(from: now.addingTimeInterval(-600))
+        let future = ISO8601DateFormatter().string(from: now.addingTimeInterval(7200))
         let file = sessions.appendingPathComponent("rollout-a.jsonl")
         let outside = root.appendingPathComponent("rollout-outside.jsonl")
         let link = sessions.appendingPathComponent("rollout-link.jsonl")
@@ -78,6 +79,7 @@ extension OrbitCueCoreTests {
             event(date, input: 150, output: 15, cached: 55),
             #"{"timestamp":"\#(before)","type":"event_msg","payload":{"type":"token_count","rate_limits":{"primary":{"used_percent":1}}}}"#,
             #"{"timestamp":"\#(date)","type":"event_msg","payload":{"type":"token_count","rate_limits":{"limitId":"other","primary":{"usedPercent":88}}}}"#,
+            #"{"timestamp":"\#(future)","type":"event_msg","payload":{"type":"token_count","rate_limits":{"primary":{"used_percent":55}}}}"#,
             #"{"type":"event_msg","payload":{"type":"token_count""#
         ].joined(separator: "\n")
         for url in [file, secret, outside] { try Data(lines.utf8).write(to: url) }

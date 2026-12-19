@@ -762,7 +762,8 @@ final class AppModel: ObservableObject {
         for event in events where connectedTools.accepts(event) {
             if filter.excludes(event.directory) { excludedIDs.insert(event.key); continue }
             guard !excludedIDs.contains(event.key) else { continue }
-            if dismissed.contains(event.key) {
+            // Clearing a recent session should not silence account quota updates.
+            if event.kind != .usage, dismissed.contains(event.key) {
                 guard [.running, .waiting, .request, .reply].contains(event.kind) else { continue }
                 dismissed.remove(event.key)
             }

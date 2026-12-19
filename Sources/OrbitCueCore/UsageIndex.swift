@@ -89,7 +89,7 @@ public actor UsageIndex {
                 entry = cached
             } else {
                 var responses = [ResponseUsage]()
-                guard let result = parse(source, calendar: calendar, responses: &responses) else {
+                guard let result = parse(source, calendar: calendar, now: now, responses: &responses) else {
                     history.skippedFiles += 1
                     continue
                 }
@@ -279,7 +279,7 @@ public actor UsageIndex {
         let requestId: String?
     }
 
-    private func parse(_ source: Source, calendar: Calendar, responses: inout [ResponseUsage]) -> UsageHistory? {
+    private func parse(_ source: Source, calendar: Calendar, now: Date, responses: inout [ResponseUsage]) -> UsageHistory? {
         guard let file = fopen(source.url.path, "r") else { return nil }
         var line: UnsafeMutablePointer<CChar>?
         var capacity = 0
@@ -324,7 +324,7 @@ public actor UsageIndex {
                 }
                 guard record["type"] as? String == "event_msg", payload["type"] as? String == "token_count",
                       let stamp = record["timestamp"] as? String, let time = date(stamp) else { return }
-                if time >= (result.lastCodexUsage?.date ?? .distantPast),
+                if time <= now.addingTimeInterval(60), time >= (result.lastCodexUsage?.date ?? .distantPast),
                    let raw = payload["rate_limits"] as? [String: Any],
                    let usage = CodexQuotas(raw, at: time).account {
                     result.lastCodexUsage = usage

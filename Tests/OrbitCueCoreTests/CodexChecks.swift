@@ -67,6 +67,7 @@ private struct FixtureProxy {
         var pong = false
         var accepted = false
         var answered = false
+        var readQuotas = false
         let command = "item/commandExecution/requestApproval"
         while true {
             let message = try next()
@@ -93,6 +94,16 @@ private struct FixtureProxy {
                 check(params.isEmpty)
                 try reply(["summary": ["lifetimeTokens": 1234567, "currentStreakDays": 3, "peakDailyTokens": 8888]])
             case "account/rateLimits/read":
+                if readQuotas {
+                    // Two pushes land while an older refresh is still in flight.
+                    try notify("account/rateLimits/updated", ["rateLimits": ["limitId": "codex", "primary": ["usedPercent": 58]]])
+                    try notify("account/rateLimits/updated", ["rateLimits": ["limitId": "other", "primary": ["usedPercent": 92]]])
+                    try reply(["rateLimits": ["limitId": "codex", "primary": ["usedPercent": 22]],
+                               "rateLimitsByLimitId": ["other": ["primary": ["usedPercent": 63]]]])
+                    try notify("account/rateLimits/updated", ["rateLimits": ["limitId": "third", "primary": ["usedPercent": 8]]])
+                    break
+                }
+                readQuotas = true
                 try reply(["rateLimits": ["limitId": "other", "primary": ["usedPercent": 98]],
                            "rateLimitsByLimitId": [
                             "codex": ["limitId": "codex", "planType": "plus",
@@ -204,6 +215,11 @@ extension OrbitCueCoreTests {
         checkEqual(events.compactMap { $0.usage?.limits.first?.used }, [36])
         checkEqual(meters.map(\.name), ["Extra", "other"])
         checkEqual(meters.compactMap { $0.usage.limits.first?.remaining }, [26, 1])
+        proxy.refreshUsage()
+        try await wait { meters.contains { $0.id == "third" } }
+        checkEqual(events.compactMap { $0.usage?.limits.first?.used }, [36, 58])
+        checkEqual(meters.map(\.id), ["other", "third"])
+        checkEqual(meters.compactMap { $0.usage.limits.first?.used }, [92, 8])
         checkEqual(account?.lifetimeTokens, 1234567)
         checkEqual(account?.currentStreakDays, 3)
         checkEqual(account?.peakDailyTokens, 8888)

@@ -55,6 +55,20 @@ def run(bridge, root):
     assert "keep-private" not in json.dumps(status)
     assert command("status", "--", "cat", payload={"session_id": session}) == json.dumps({"session_id": session}).encode()
     assert event("usage")["key"]["provider"] == "claude"
+    # The status-line subprocess forwards the original input but emits only
+    # normalized counters and their actual observation times into the island.
+    old = int(time.time()) - 19 * 3600
+    reading = {"session_id": session, "timestamp": old, "unrelated": "keep-private", "rate_limits": {
+        "five_hour": {"used_percentage": 115, "resets_at": old + 4 * 3600},
+        "seven_day": {"used_percentage": 22.5, "resets_at": old + 2 * 86400, "updated_at": old + 1},
+    }}
+    assert json.loads(command("status", "--", "cat", payload=reading)) == reading
+    sample = event("usage")
+    assert "keep-private" not in json.dumps(sample)
+    windows = sample["usage"]["limits"]
+    assert [w["used"] for w in windows] == [100, 22.5]
+    assert [w["sampledAt"] + 978307200 for w in windows] == [old, old + 1]
+    assert sample["usage"]["date"] + 978307200 == old + 1
     assert {"StopFailure", "Interrupt"} <= set(settings["hooks"])
     assert command("hook", "claude", "StopFailure", payload={
         "cwd": str(root), "session_id": session, "error": "rate_limit",

@@ -20,6 +20,8 @@ package final class CodexConnection {
     package var onAccountActivity: ((CodexAccountActivity?) -> Void)?
     package var onAdditionalQuotas: (([CodexQuotas.Meter]) -> Void)?
     private var additionalQuotas: [String: CodexQuotas.Meter] = [:]
+    private var lastQuotaSnapshot = Date.distantPast
+    private var lastAccountQuota = Date.distantPast
     package var onHookReviewCount: ((Int?) -> Void)?
     private var lastAccountRead = Date.distantPast
     package var projectFilter = ProjectFilter()
@@ -179,6 +181,8 @@ package final class CodexConnection {
         lastAccountRead = .distantPast
         onAccountActivity?(nil)
         additionalQuotas.removeAll()
+        lastQuotaSnapshot = .distantPast
+        lastAccountQuota = .distantPast
         onAdditionalQuotas?([])
         onHookReviewCount?(nil)
         kinds.removeAll()
@@ -191,9 +195,10 @@ package final class CodexConnection {
 
     package func refreshUsage(force: Bool = false) {
         guard connected else { return }
+        let started = Date()
         request("account/rateLimits/read") { [weak self] result in
             guard let self, let result else { return }
-            self.publishUsage(result, fullRead: true)
+            self.publishUsage(result, started: started)
         }
         guard force || Date().timeIntervalSince(lastAccountRead) >= 300 else { return }
         lastAccountRead = Date()
@@ -615,16 +620,26 @@ package final class CodexConnection {
         return FileManager.default.fileExists(atPath: home + "/app-server-control/app-server-control.sock")
     }
 
-    private func publishUsage(_ result: [String: Any], fullRead: Bool = false) {
-        let quotas = CodexQuotas(result)
-        if let usage = quotas.account {
+    private func publishUsage(_ result: [String: Any], started: Date? = nil) {
+        // A notification observed while a read was in flight is newer than
+        // the read's baseline. Preserve it even if the response arrives last.
+        let date = started ?? Date()
+        guard date >= lastQuotaSnapshot else { return }
+        let quotas = CodexQuotas(result, at: date)
+        if let usage = quotas.account, date >= lastAccountQuota {
+            lastAccountQuota = date
             onEvent?(Event(key: .init(.codex, "account"), kind: .usage, usage: usage))
         }
         // Notifications change a single meter. Only a full read supersedes
         // the set. Keep model-specific limits out of the account cache.
-        if fullRead { additionalQuotas.removeAll() }
-        for meter in quotas.additional { additionalQuotas[meter.id] = meter }
-        if fullRead || !quotas.additional.isEmpty {
+        if let started {
+            lastQuotaSnapshot = started
+            additionalQuotas = additionalQuotas.filter { $0.value.usage.date > started }
+        }
+        for meter in quotas.additional where (additionalQuotas[meter.id]?.usage.date ?? .distantPast) <= date {
+            additionalQuotas[meter.id] = meter
+        }
+        if started != nil || !quotas.additional.isEmpty {
             onAdditionalQuotas?(additionalQuotas.values.sorted { $0.id < $1.id })
         }
     }
