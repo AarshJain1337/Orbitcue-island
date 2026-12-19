@@ -171,7 +171,7 @@ public enum Integration: String, CaseIterable, Identifiable {
             object["hooks"] = hooks.isEmpty ? nil : hooks
         default: object["hooks"] = hooks.isEmpty ? nil : hooks
         }
-        try save(object, to: url, replacing: document.data)
+        try SettingsFile.save(object, to: url, replacing: document.data)
         if let previous = previousCopilotFile(for: url), isInstalled(at: previous) {
             try configure(enabled: false, at: previous, bridge: bridge)
         }
@@ -209,7 +209,7 @@ public enum Integration: String, CaseIterable, Identifiable {
         } else {
             object["statusLine"] = ["type": "command", "command": command]
         }
-        try Self.claude.save(object, to: url, replacing: document.data)
+        try SettingsFile.save(object, to: url, replacing: document.data)
     }
 
     public static func disableClaudeUsage(at url: URL) throws {
@@ -223,7 +223,7 @@ public enum Integration: String, CaseIterable, Identifiable {
         } else if command.hasSuffix(" status") {
             object["statusLine"] = nil
         } else { throw CocoaError(.fileReadCorruptFile) }
-        try Self.claude.save(object, to: url, replacing: document.data)
+        try SettingsFile.save(object, to: url, replacing: document.data)
     }
 
     static func originalClaudeCommand(_ command: String) -> String? {
@@ -269,23 +269,6 @@ public enum Integration: String, CaseIterable, Identifiable {
         } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
             return ([:], nil)
         }
-    }
-
-    private func save(_ object: [String: Any], to url: URL, replacing previous: Data?) throws {
-        let manager = FileManager.default
-        let existingMode = (try? manager.attributesOfItem(atPath: url.path)[.posixPermissions]) as? NSNumber
-        guard let data = try SettingsJSON.encode(object, replacing: previous) else { return }
-        try manager.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        if let previous {
-            let backup = url.appendingPathExtension("orbitcue-backup")
-            if !manager.fileExists(atPath: backup.path) {
-                try previous.write(to: backup, options: .withoutOverwriting)
-                try manager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: backup.path)
-            }
-            guard try Data(contentsOf: url) == previous else { throw CocoaError(.fileWriteFileExists) }
-        }
-        try data.write(to: url, options: previous == nil ? .withoutOverwriting : .atomic)
-        try manager.setAttributes([.posixPermissions: existingMode ?? 0o600], ofItemAtPath: url.path)
     }
 
     public static func quote(_ string: String) -> String {
