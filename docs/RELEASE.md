@@ -20,9 +20,18 @@ The local beta contains a universal macOS app and helper. Both target macOS 14. 
 - Confirm the provider settings backup, exclusions, disabled history, accurate reset behavior and the absence of message text in the recent-session cache. Never distribute a real user profile or local session fixtures.
 - In one disposable chat per provider, answer a question through OrbitCue. Confirm the provider received the selection. Check that closing OrbitCue hands an unanswered Claude prompt back to its source.
 
+## Publish an unnotarized pre-release
+
+Without a Developer ID certificate, the ad hoc `-local.zip` can go out as a GitHub **pre-release** for beta testers.
+
+1. Package from a fresh clone of the commit you will tag. Check the ZIP with its `.sha256` file.
+2. In the release notes, say that the build isn’t notarized and that macOS will block the first launch. Link the [steps for Open Anyway](../README.md#download). Never tell people to disable Gatekeeper or remove the quarantine attribute.
+3. Upload the ZIP and its checksum, then update the download link in the README.
+4. If `Scripts/Info.plist` has a new version, publish the release before that change reaches `main`. The reminder in the app follows `main`, not the release.
+
 ## Sign and notarize a public download
 
-The default `-local.zip` has an ad hoc signature. A local signature check only establishes bundle integrity. A public download still needs an appropriate Developer ID signature and notarization. Follow [Apple's notarization guide](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution).
+The default `-local.zip` has an ad hoc signature. A local signature check only establishes bundle integrity. A stable public download needs an appropriate Developer ID signature and notarization. Follow [Apple's notarization guide](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution).
 
 1. Use a Mac with a valid **Developer ID Application** identity and a configured `notarytool` Keychain profile. Verify the intended signing identity with `security find-identity -v -p codesigning`.
 2. Run the release script with `ORBITCUE_SIGN_IDENTITY` set to the identity's exact name or fingerprint. The signing path uses the hardened runtime and a secure timestamp. Inspect the resulting `-signed.zip` before uploading.
