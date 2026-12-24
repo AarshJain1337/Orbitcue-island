@@ -4,7 +4,8 @@ import OrbitCueCore
 extension OrbitCueCoreTests {
     func testTestEvidence() {
         for input in ["pytest", "python3 -m unittest", "go test ./...", "/bin/zsh -lc 'swift test'",
-                      "npm run test:unit", "pnpm test", "npx playwright test", "cargo test", "xcodebuild -scheme Demo test"] {
+                      "npm run test:unit", "pnpm test", "npx playwright test", "cargo test", "xcodebuild -scheme Demo test",
+                      "uv run pytest", "poetry run pytest -q", "uv run python -m pytest tests"] {
             let outcome = TestOutcome.parse(command: input, output: "4 passed", exit: 0)
             checkEqual(outcome?.count, 4)
             checkEqual(TestOutcome.parse(command: input, output: "", exit: 1)?.success, false)
@@ -13,7 +14,8 @@ extension OrbitCueCoreTests {
         for input in ["test -d folder", "echo npm test", "false && swift test", "npm test || true",
                       "npm test | tail -20", "swift test --help", "git commit -m 'test something'",
                       "npm run check", "cat test", "npm run test | cat", "pytest --collect-only",
-                      "bash -lc 'pytest || echo ignored'", "git diff -- test"] {
+                      "bash -lc 'pytest || echo ignored'", "git diff -- test", "uv run python app.py", "uv sync", "uv run",
+                      "uv run pytest --collect-only", "uv run pytest || true", "poetry install", "poetry run ruff check"] {
             checkNil(TestOutcome.parse(command: input, output: "4 passed", exit: 0))
         }
         checkNil(TestOutcome.parse(command: "npm test", output: "No tests found", exit: 0))

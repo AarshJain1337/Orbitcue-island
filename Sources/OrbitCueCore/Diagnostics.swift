@@ -132,7 +132,12 @@ public struct TestOutcome: Codable, Equatable, Sendable {
     private static func isTest(_ input: String, wrapped: Bool = false) -> Bool {
         var command = input.trimmingCharacters(in: .whitespacesAndNewlines)
         if command.hasPrefix("./") { command.removeFirst(2) }
-        guard let words = try? DeveloperCommand.words(command), let first = words.first else { return false }
+        guard let words = try? DeveloperCommand.words(command) else { return false }
+        return isTest(words, wrapped: wrapped)
+    }
+
+    private static func isTest(_ words: [String], wrapped: Bool) -> Bool {
+        guard let first = words.first else { return false }
         let name = (first as NSString).lastPathComponent.lowercased()
         var args = Array(words.dropFirst())
         if ["bash", "sh", "zsh"].contains(name) {
@@ -141,6 +146,10 @@ public struct TestOutcome: Codable, Equatable, Sendable {
         }
         if args.contains(where: { ["--help", "-h", "--version", "--listTests", "--collect-only", "--list"].contains($0) }) {
             return false
+        }
+        // Options before the program can take values. Leave those unrecognized.
+        if ["uv", "poetry"].contains(name) {
+            return args.first == "run" && isTest(Array(args.dropFirst()), wrapped: wrapped)
         }
         if ["pytest", "py.test", "jest", "vitest", "xctest", "rspec", "mocha"].contains(name) { return true }
         if name.hasPrefix("python"), args.count >= 2, args.first == "-m" {
