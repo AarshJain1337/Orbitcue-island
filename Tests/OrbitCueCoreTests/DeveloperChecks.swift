@@ -145,9 +145,19 @@ extension OrbitCueCoreTests {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).resolvingSymlinksInPath()
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
+        // http.server resolves its host name after binding and before listening.
+        // A slow resolver can hold that up for longer than these checks wait.
+        let script = """
+        import http.server, socketserver
+        class Server(http.server.ThreadingHTTPServer):
+            def server_bind(self):
+                socketserver.TCPServer.server_bind(self)
+                self.server_name, self.server_port = self.server_address[:2]
+        Server(("127.0.0.1", 0), http.server.SimpleHTTPRequestHandler).serve_forever()
+        """
         let controller = LocalCommand()
         let server = Task.detached {
-            try controller.run(["python3", "-m", "http.server", "0", "--bind", "127.0.0.1"],
+            try controller.run(["python3", "-c", script],
                                in: root.path, timeout: 18)
         }
         defer { controller.stop() }
