@@ -5,12 +5,13 @@
 <h1 align="center">OrbitCue</h1>
 
 <p align="center">
-  A native macOS notch app for developers using Codex and Claude Code.<br>
-  Answer an agent, inspect a diff, or restart a local server without leaving your editor.
+  Running several Claude Code or Codex sessions? OrbitCue puts them in your Mac’s notch and shows which one needs you.<br>
+  Answer questions, approve a command and check your remaining limits without hunting through windows.
 </p>
 
 <p align="center">
-  <a href="#install">Install</a> ·
+  <a href="#install">Download</a> ·
+  <a href="#build-from-source">Build from source</a> ·
   <a href="#work-on-a-project">Dev tools</a> ·
   <a href="#connect-your-tools">Connect your tools</a> ·
   <a href="#privacy">Privacy</a> ·
@@ -27,7 +28,23 @@
 
 ## Install
 
-OrbitCue is a **source beta** for macOS 14 or later. You need Swift 5.10 or newer and the macOS SDK. If you don’t have Apple’s Command Line Tools, run `xcode-select --install` and finish the installer first.
+OrbitCue is an early beta for macOS 14 or later. The download includes Apple silicon and Intel versions, but the Intel one hasn’t been tried on a real Intel Mac yet.
+
+### Download
+
+**[Download OrbitCue 0.3.1](https://github.com/AarshJain1337/Orbitcue-island/releases/download/v0.3.1/OrbitCue-0.3.1-universal-local.zip)** · [Release notes and checksum](https://github.com/AarshJain1337/Orbitcue-island/releases/tag/v0.3.1)
+
+This build isn’t notarized by Apple, so macOS blocks it the first time you open it. To allow it:
+
+1. Unzip the download and drag **OrbitCue.app** to **Applications**.
+2. Open OrbitCue. When macOS says it can’t verify the app, close the message without moving the app to the Trash.
+3. Go to **System Settings → Privacy & Security**, scroll down to the message about OrbitCue and click **Open Anyway**. Confirm with your password or Touch ID.
+
+You do this once per downloaded version. Only continue if the ZIP came from this repository’s Releases page. If you’d rather not run an unnotarized app, build it yourself.
+
+### Build from source
+
+You need Swift 5.10 or newer and the macOS SDK. If you don’t have Apple’s Command Line Tools, run `xcode-select --install` and finish the installer first.
 
 ```sh
 git clone https://github.com/AarshJain1337/Orbitcue-island.git
@@ -36,9 +53,12 @@ cd Orbitcue-island
 open -R "dist/OrbitCue.app"
 ```
 
-1. Finder will select **OrbitCue.app**. Drag it to **Applications**, then open it there.
-2. Choose **Try a preview** to explore sample data, **Open Dev** to work locally, or **Connect agents** to see real sessions.
-3. Hover over the notch to open OrbitCue. Click inside to keep it open. Press Escape or click outside to collapse it.
+Finder will select **OrbitCue.app**. Drag it to **Applications**, then open it there.
+
+### First launch
+
+1. Choose **Try a preview** to explore sample data, **Open Dev** to work locally, or **Connect agents** to see real sessions.
+2. Hover over the notch to open OrbitCue. Click inside to keep it open. Press Escape or click outside to collapse it.
 
 On a Mac without a notch, use the menu-bar icon. Right-click the icon to switch views, enter preview mode, or quit. You can also quit from the bottom of Integrations.
 
@@ -114,7 +134,7 @@ Copilot, Cursor, Antigravity, and Superset have experimental activity or handoff
 
 ## Privacy
 
-OrbitCue has no analytics backend. **Local usage history** is on by default for connected Codex and Claude tools. You can turn it off or exclude projects in Integrations. Source builds check GitHub for new versions hourly by default. Turn off **Integrations → Updates → Check automatically** to use manual checks. Deployment tracking is optional. Saved clips and project commands are local plain text. Deployment tokens go into macOS Keychain.
+OrbitCue has no analytics backend. **Local usage history** is on by default for connected Codex and Claude tools. You can turn it off or exclude projects in Integrations. OrbitCue checks GitHub for new versions hourly by default. Turn off **Integrations → Updates → Check automatically** to use manual checks. Deployment tracking is optional. Saved clips and project commands are local plain text. Deployment tokens go into macOS Keychain.
 
 Recent-session metadata stays on your Mac. The saved recent list excludes replies and approval details. [Storage, exclusions, and removal](docs/GUIDE.md#local-data) · [Report a security issue privately](SECURITY.md)
 
