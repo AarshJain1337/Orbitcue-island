@@ -51,7 +51,19 @@ enum DeveloperVerification {
         try Data("print(42)\n".utf8).write(to: repo.appendingPathComponent("app.py"))
         var p = DeveloperProject(folder: root)
         p.checks = "python3 check.py"
-        p.server = "python3 -m http.server 0 --bind 127.0.0.1"
+        // http.server resolves its host name after binding and before listening.
+        // A slow resolver can hold that up for longer than these checks wait.
+        let script = """
+        import http.server, socketserver
+        class Server(http.server.ThreadingHTTPServer):
+            def server_bind(self):
+                socketserver.TCPServer.server_bind(self)
+                self.server_name, self.server_port = self.server_address[:2]
+        Server(("127.0.0.1", 0), http.server.SimpleHTTPRequestHandler).serve_forever()
+        """
+        let serve = base.appendingPathComponent("serve.py").path
+        try Data(script.utf8).write(to: URL(fileURLWithPath: serve))
+        p.server = "python3 '\(serve)'"
         try hub.saveProject(p, credentials: [:], clear: [])
         try require(hub.project == p, "Selected project")
         try await wait("Git scan") { !hub.gitBusy }
@@ -168,7 +180,7 @@ enum DeveloperVerification {
         // Exercise the launcher/worker relationship used by package managers.
         let worker = """
         import subprocess, sys
-        subprocess.run([sys.executable, "-c", "import http.server; s=http.server.HTTPServer(('127.0.0.1',0),http.server.SimpleHTTPRequestHandler); s.timeout=15; s.handle_request()"])
+        subprocess.run([sys.executable, "\(serve)"])
         """
         try Data(worker.utf8).write(to: repo.appendingPathComponent("launcher.py"))
         p.server = "python3 launcher.py"
