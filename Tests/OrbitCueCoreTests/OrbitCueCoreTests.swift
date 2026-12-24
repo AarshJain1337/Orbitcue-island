@@ -237,6 +237,10 @@ struct RunChecks {
             try OrbitCueCoreTests.fixtureProxy()
             return
         }
+        // Project scans honor global ignores. Keep the developer's own rules,
+        // such as an ignored .env, from changing fixture results.
+        setenv("GIT_CONFIG_GLOBAL", "/dev/null", 1)
+        setenv("XDG_CONFIG_HOME", "/var/empty", 1)
         let checks = OrbitCueCoreTests()
         try checks.testConcurrentSessionsStayIndependentAndClearRequests()
         checks.testDisconnectAndExpiryRemoveActionability()
