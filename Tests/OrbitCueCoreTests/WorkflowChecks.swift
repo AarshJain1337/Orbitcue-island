@@ -165,6 +165,10 @@ extension OrbitCueCoreTests {
                             Data(repeating: 65, count: 65_536), Data("not a plist".utf8)] {
             checkNil(try? SourceUpdates.release(from: invalid))
         }
+        let notice = SourceUpdates.notice(automatic: true)
+        for detail in ["hourly", "doesn’t install", "Download", "source"] { check(notice.contains(detail)) }
+        check(SourceUpdates.notice(automatic: false).contains("doesn’t install"))
+        checkFalse(SourceUpdates.notice(automatic: false).contains("hourly"))
         checkEqual(SourceUpdates.guide.host, "github.com")
         checkEqual(SourceUpdates.guide.scheme, "https")
     }

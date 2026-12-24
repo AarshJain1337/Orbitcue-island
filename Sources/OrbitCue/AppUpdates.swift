@@ -5,7 +5,7 @@ import SwiftUI
 import Sparkle
 #endif
 
-/// Source builds read public metadata only. Signed builds let Sparkle own
+/// Builds without Sparkle read public metadata only. Signed builds let Sparkle own
 /// discovery, verification, installation and relaunch.
 @MainActor
 final class AppUpdates: NSObject, ObservableObject {
@@ -268,9 +268,7 @@ struct UpdateControls: View {
             Toggle("Download verified updates automatically", isOn: Binding(get: { updates.downloads }, set: { _ in updates.toggleDownloads() }))
                 .toggleStyle(.switch).controlSize(.small).disabled(!updates.automatic)
             #else
-            Text(updates.automatic
-                 ? "OrbitCue checks GitHub hourly and shows new versions in the island. You install updates from source."
-                 : "Use Check now to look for new versions on GitHub.")
+            Text(SourceUpdates.notice(automatic: updates.automatic))
                 .foregroundStyle(Palette.secondary).fixedSize(horizontal: false, vertical: true)
             #endif
             if let message = updates.message {

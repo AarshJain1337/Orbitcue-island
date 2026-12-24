@@ -114,6 +114,24 @@ enum PreviewRenderer {
             try save("update-compact", height: 126, expanded: false, notched: false)
             model.dismissCue()
         }
+        // Settings hide updates in the sample preview. Render the real controls
+        // with private defaults and no network request.
+        let suite = "dev.orbitcue.preview." + UUID().uuidString
+        if let defaults = UserDefaults(suiteName: suite) {
+            defer { defaults.removePersistentDomain(forName: suite) }
+            let updates = AppUpdates(defaults: defaults, installed: SourceUpdates.Release(version: "0.3.2", build: "6")) {
+                throw CocoaError(.featureUnsupported)
+            }
+            let bounds = NSRect(x: 0, y: 0, width: 524, height: 132)
+            let view = NSHostingView(rootView: UpdateControls(updates: updates).foregroundStyle(Palette.primary)
+                .preferredColorScheme(.dark).frame(width: bounds.width, height: bounds.height).background(.black))
+            view.frame = bounds
+            view.layoutSubtreeIfNeeded()
+            guard let image = view.bitmapImageRepForCachingDisplay(in: bounds) else { throw CocoaError(.coderInvalidValue) }
+            view.cacheDisplay(in: bounds, to: image)
+            guard let png = image.representation(using: .png, properties: [:]) else { throw CocoaError(.coderInvalidValue) }
+            try publicPNG(png).write(to: folder.appendingPathComponent("updates.png"), options: .atomic)
+        }
         model.navigate(.activity)
         model.selectedSession = failed
         try save("rescue")

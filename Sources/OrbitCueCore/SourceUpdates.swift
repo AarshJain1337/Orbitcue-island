@@ -1,11 +1,18 @@
 import Foundation
 
-/// Source builds only compare public version numbers. Installation is handled
+/// Builds without Sparkle only compare public version numbers. Installation is handled
 /// by the EdDSA-verifying updater in distribution builds.
 public enum SourceUpdates {
     public static let repository = "AarshJain1337/Orbitcue-island"
     public static let home = URL(string: "https://github.com/" + repository)!
     public static let guide = URL(string: home.absoluteString + "/blob/main/docs/GUIDE.md#update-or-remove-orbitcue")!
+
+    /// Shown under Updates. Applies to the ZIP download and to source builds.
+    package static func notice(automatic: Bool) -> String {
+        automatic
+            ? "OrbitCue checks GitHub hourly and shows new versions in the island. It doesn’t install them. Download the new version, or rebuild if you build from source."
+            : "Use Check now to look for new versions on GitHub. OrbitCue doesn’t install them."
+    }
 
     /// A push only announces an update when a version or build number advances.
     /// Never use remote text, download URLs or commands from the property list.
