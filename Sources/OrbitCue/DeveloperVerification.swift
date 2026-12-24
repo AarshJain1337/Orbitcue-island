@@ -113,7 +113,14 @@ enum DeveloperVerification {
                 }
                 try await Task.sleep(for: .milliseconds(100))
             }
-            throw Failure("No owned listener")
+            // Report only this fixture. Other listeners belong to the person.
+            let found = hub.servers.filter { ProjectPath.contains($0.folder, in: root) }
+                .map { "\($0.name) port \($0.port) owned \(job.runner.owns($0.pid))" }
+            let active = hub.jobs[serverKey]?.id == job.id
+            throw Failure("No owned listener. Job active \(active), process running \(job.runner.pid != nil), "
+                + "scan error \(hub.serverError != nil), fixture listeners \(found), other listeners "
+                + "\(hub.servers.count - found.count), completion \(hub.lastCompletion?.detail ?? "none"), "
+                + "notice \(model.failure ?? "none")")
         }
         func read(_ item: LocalServer) async throws {
             guard let url = item.url?.appendingPathComponent("app.py"), url.host == "127.0.0.1" else {
