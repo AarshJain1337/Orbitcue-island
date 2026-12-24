@@ -1,13 +1,23 @@
 import OrbitCueCore
 import SwiftUI
 
+private extension UsageDay {
+    /// Everything the pointer reveals about a day, for people using VoiceOver.
+    func spoken(_ format: (UsageTotals) -> String) -> String {
+        ([id.formatted(date: .abbreviated, time: .omitted), format(total) + " total"] +
+            [Provider.claude, .codex].map { $0.title + " " + format(providers[$0] ?? UsageTotals()) }).joined(separator: ", ")
+    }
+}
+
 struct TrendCard: View {
     let summary: UsageSummary
     let tokens: Bool
+    // Like a button, joins the Tab order when Keyboard navigation is on.
+    var focus: FocusInteractions = .activate
     @ViewState private var hover: Int?
     @ViewState private var selected: Int?
 
-    private var focus: Int? { hover ?? selected }
+    private var inspected: Int? { hover ?? selected }
 
     private func amount(_ total: UsageTotals) -> Double {
         tokens ? Double(total.tokens) : total.value
@@ -17,13 +27,22 @@ struct TrendCard: View {
         tokens ? Display.quantity(total.tokens) : Display.dollars(total.value)
     }
 
+    private func toggle(_ index: Int) { selected = selected == index ? nil : index }
+
+    private func moveSelection(_ direction: MoveCommandDirection) {
+        let step = direction == .left ? -1 : direction == .right ? 1 : 0
+        guard step != 0, !summary.days.isEmpty else { return }
+        // Start at today, on the right-hand edge.
+        selected = selected.map { min(max($0 + step, 0), summary.days.count - 1) } ?? summary.days.count - 1
+    }
+
     private func dayLabel(_ date: Date) -> String {
         date.formatted(.dateTime.month(.abbreviated).day())
     }
 
     var body: some View {
         let peak = summary.days.map { amount($0.total) }.max() ?? 0
-        let day = focus.flatMap { summary.days.indices.contains($0) ? summary.days[$0] : nil }
+        let day = inspected.flatMap { summary.days.indices.contains($0) ? summary.days[$0] : nil }
         let values = day?.providers ?? summary.providers
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 7) {
@@ -64,14 +83,16 @@ struct TrendCard: View {
                                 }
                                 .frame(width: min(width, 40), height: barHeight)
                                 .clipShape(RoundedRectangle(cornerRadius: min(width * 0.28, 4), style: .continuous))
-                                .opacity(focus == nil || index == focus ? 1 : 0.78)
+                                .opacity(inspected == nil || index == inspected ? 1 : 0.78)
                             }
                             .frame(width: stride, height: height, alignment: .bottom)
-                            .background(.white.opacity(focus == index ? 0.075 : 0), in: RoundedRectangle(cornerRadius: 4))
+                            .background(.white.opacity(inspected == index ? 0.075 : 0), in: RoundedRectangle(cornerRadius: 4))
                             .contentShape(Rectangle())
-                            .onTapGesture { selected = selected == index ? nil : index }
+                            .onTapGesture { toggle(index) }
                             .accessibilityElement(children: .ignore)
-                            .accessibilityLabel(dayLabel(day.id) + ", " + format(day.total))
+                            .accessibilityLabel(day.spoken { format($0) + (tokens ? " tokens" : "") })
+                            .accessibilityAddTraits(selected == index ? [.isButton, .isSelected] : .isButton)
+                            .accessibilityAction { toggle(index) }
                         }
                     }
                 }
@@ -86,7 +107,15 @@ struct TrendCard: View {
                     }
                 }
             }
-            .frame(height: 78).padding(.top, 13)
+            .frame(height: 78)
+            .focusable(interactions: focus)
+            .onMoveCommand(perform: moveSelection)
+            .onKeyPress(.space) {
+                guard selected != nil else { return .ignored }
+                selected = nil
+                return .handled
+            }
+            .padding(.top, 13)
             HStack {
                 if let first = summary.days.first { Text(dayLabel(first.id)) }
                 Spacer()
@@ -157,10 +186,15 @@ struct RankingCard: View {
 
 struct ActivityMap: View {
     let summary: UsageSummary
-    @ViewState private var inspectedDay: UsageDay?
+    @ViewState private var hovered: Date?
+    @ViewState private var selected: Date?
+
+    private func toggle(_ day: UsageDay) { selected = selected == day.id ? nil : day.id }
 
     var body: some View {
         let peak = summary.busiest?.total.tokens ?? 1
+        let focus = hovered ?? selected
+        let inspectedDay = focus.flatMap { id in summary.weeks.first { $0.id == id } }
         return VStack(alignment: .leading, spacing: 11) {
             HStack {
                 CardTitle("Activity", "square.grid.3x3.fill")
@@ -209,15 +243,24 @@ struct ActivityMap: View {
                                 .fill(Color.white.opacity(fraction == 0 ? 0.07 : 0.19 + 0.8 * fraction))
                                 .frame(width: 10, height: 10)
                                 .overlay {
-                                    if day.id == inspectedDay?.id || Calendar.current.isDateInToday(day.id) {
+                                    if day.id == selected {
+                                        // A dark gap keeps the ring visible on the brightest squares.
+                                        RoundedRectangle(cornerRadius: 2.6).strokeBorder(.black, lineWidth: 1.2)
+                                        RoundedRectangle(cornerRadius: 3.6).stroke(.white, lineWidth: 1.4).padding(-1)
+                                    } else if day.id == hovered || Calendar.current.isDateInToday(day.id) {
                                         RoundedRectangle(cornerRadius: 2.6).strokeBorder(Palette.codex, lineWidth: 1.4)
                                     }
                                 }
+                                .contentShape(Rectangle().inset(by: -1.5))
                                 .onHover { hovering in
-                                    if hovering { inspectedDay = day }
-                                    else if inspectedDay?.id == day.id { inspectedDay = nil }
+                                    if hovering { hovered = day.id }
+                                    else if hovered == day.id { hovered = nil }
                                 }
-                                .accessibilityLabel(day.id.formatted(date: .abbreviated, time: .omitted) + ", \(day.total.tokens) tokens")
+                                .onTapGesture { toggle(day) }
+                                .accessibilityElement(children: .ignore)
+                                .accessibilityLabel(day.spoken { Display.quantity($0.tokens) + " tokens" })
+                                .accessibilityAddTraits(selected == day.id ? [.isButton, .isSelected] : .isButton)
+                                .accessibilityAction { toggle(day) }
                         } else {
                             Color.clear.frame(width: 10, height: 10)
                         }

@@ -570,6 +570,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             model.setDemo(true)
         }
         panel.orderOut(nil)
+        try ChartVerification.run(model.summary)
     }
     #endif
 }

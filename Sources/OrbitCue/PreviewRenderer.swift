@@ -47,6 +47,7 @@ enum PreviewRenderer {
         model.setDemo(true)
         try save("collapsed", expanded: false)
         try save("usage")
+        try ChartVerification.run(model.summary, saving: folder)
         try save("history", height: 806)
         let now = Date()
         let old = now.addingTimeInterval(-19 * 3600)
