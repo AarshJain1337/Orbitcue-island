@@ -1,0 +1,39 @@
+name: Checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  macos:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Show toolchain
+        run: sw_vers && swift --version
+      - name: Ignore common files globally
+        # Fixtures must give the same result on a Mac with personal ignore rules.
+        run: |
+          printf '.env\n*.swift\n' > "$RUNNER_TEMP/ignore"
+          git config --global core.excludesFile "$RUNNER_TEMP/ignore"
+      - name: Build the app
+        run: ./Scripts/build-app.sh debug
+      - name: Core and local server checks
+        run: swift run orbitcue-checks --local-server
+      - name: Developer checks
+        run: '"dist/OrbitCue.app/Contents/MacOS/OrbitCue" --check-developer'
+      - name: Bridge checks
+        run: python3 Tests/BridgeChecks.py "dist/OrbitCue.app/Contents/MacOS/orbitcue-bridge"
+      # Run --check-panel and --check-prompt-key on a Mac you’re signed in to.
+      # They use AppKit windows and a global shortcut.

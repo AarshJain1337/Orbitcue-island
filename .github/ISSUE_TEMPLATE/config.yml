@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a security problem
+    url: https://github.com/AarshJain1337/Orbitcue-island/security/advisories/new
+    about: Please report vulnerabilities privately.
+  - name: Setup and troubleshooting
+    url: https://github.com/AarshJain1337/Orbitcue-island/blob/main/docs/GUIDE.md#troubleshooting
+    about: Common connection, limit and usage questions.
