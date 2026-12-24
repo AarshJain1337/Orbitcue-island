@@ -32,6 +32,13 @@ extension OrbitCueCoreTests {
         let counts = TokenCounts(input: 1_000_000, cached: 500_000, written: 100_000, longWrites: 50_000, output: 100_000)
         let value = try unwrap(counts.estimate(model: "claude-sonnet-4-6"))
         check(abs(value - 3.3375) < 0.000001)
+        // One million input tokens. Neither model has a long-context surcharge.
+        for (model, expected) in [("claude-opus-5-6", 4.35), ("claude-sonnet-5-6", 2.175)] {
+            check(abs((counts.estimate(model: model) ?? 0) - expected) < 1e-9)
+            var totals = UsageTotals()
+            totals.add(counts, model: model)
+            checkEqual(totals.unpriced, 0)
+        }
         checkNil(counts.estimate(model: "unknown"))
         let normal = TokenCounts(input: 272_000, cached: 270_000, output: 100)
         let extended = TokenCounts(input: 272_001, cached: 270_000, output: 100)

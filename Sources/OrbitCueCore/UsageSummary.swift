@@ -41,8 +41,8 @@ public struct TokenCounts: Equatable {
         case "gpt-5.6-terra": rates = (2, 12, 0.2)
         case "gpt-5.6-luna": rates = (0.2, 1.2, 0.02)
         case "gpt-5.4": rates = (2.5, 15, 0.25)
-        case "claude-opus-5-5": rates = (4, 20, 0.2)
-        case "claude-sonnet-5-5": rates = (2, 10, 0.1)
+        case "claude-opus-5-6", "claude-opus-5-5": rates = (4, 20, 0.2)
+        case "claude-sonnet-5-6", "claude-sonnet-5-5": rates = (2, 10, 0.1)
         case "claude-haiku-5-5":
             rates = input > 100_000 ? (0.5, 2.5, 0.05) : (0.1, 0.5, 0.01)
         case "claude-opus-5", "claude-opus-4-8", "claude-opus-4-7",
