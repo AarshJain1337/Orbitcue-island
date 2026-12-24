@@ -242,52 +242,59 @@ struct RunChecks {
         setenv("GIT_CONFIG_GLOBAL", "/dev/null", 1)
         setenv("XDG_CONFIG_HOME", "/var/empty", 1)
         let checks = OrbitCueCoreTests()
-        try checks.testConcurrentSessionsStayIndependentAndClearRequests()
-        checks.testDisconnectAndExpiryRemoveActionability()
-        try checks.testNamedProviderPayloadsAndHostDetection()
-        try checks.testUsageIsOptionalAndSourceSpecific()
-        try checks.testConfigInstallIsIdempotentAndPreservesExistingHooks()
-        try checks.testClaudeUsageWrapsAndRestoresExistingStatusLine()
-        try checks.testPrivateSpoolRoutesActionsAndConsumesEvents()
-        checks.testHoverDwellAndPinnedInteraction()
-        try checks.testRecentSessionsKeepReportedHostAndDropPrivateReplyText()
-        try checks.testConfigurationRepairKeepsOtherCommands()
-        try checks.testBrokenConfigurationStaysUntouched()
-        try checks.testSettingsKeyOrder()
-        try checks.testCommentedSettings()
-        try checks.testSettingsWriteFailures()
-        try checks.testSettingsBackups()
-        try checks.testCachedLimitsAndPartialUpdates()
-        try checks.testReplacingChannelInvalidatesApprovals()
-        checks.testLateEventsAfterDisconnect()
-        try checks.testExcludedProjectsAndExpiry()
-        try checks.testSummaryDatesAndRates()
-        try checks.testChannelOwnershipAndOrdering()
-        try checks.testUpgradeAndPrivacy()
-        try checks.testUpgradeHooks()
-        checks.testAccountFields()
-        try await checks.testDesktopQuestions()
-        try await checks.testUsageIndexFixtures()
-        try await checks.testCodexConnection()
-        try checks.testDeveloperData()
-        try checks.testDiagnostics()
-        try checks.testPace()
-        try checks.testRealGitAndCommands()
-        try checks.testTurnActivityAndConflicts()
-        checks.testTestEvidence()
-        try checks.testDeploymentReads()
-        checks.testVersionRules()
-        try checks.testUpdateMetadata()
-        try checks.testCachedQuotaBounds()
-        try checks.testClaudeQuotaOrdering()
-        try checks.testCodexQuotaShapes()
-        try checks.testGitGlobalExcludes()
-        try checks.testGitFiltersAreInert()
-        try checks.testGitLFS()
-        try checks.testGitMixedAssets()
-        try checks.testCommandApprovalFields()
-        checks.testClaudeCommandPreview()
-        print("45 OrbitCue checks passed")
+        let core: [() async throws -> Void] = [
+            checks.testConcurrentSessionsStayIndependentAndClearRequests,
+            checks.testDisconnectAndExpiryRemoveActionability,
+            checks.testNamedProviderPayloadsAndHostDetection,
+            checks.testUsageIsOptionalAndSourceSpecific,
+            checks.testConfigInstallIsIdempotentAndPreservesExistingHooks,
+            checks.testClaudeUsageWrapsAndRestoresExistingStatusLine,
+            checks.testPrivateSpoolRoutesActionsAndConsumesEvents,
+            checks.testHoverDwellAndPinnedInteraction,
+            checks.testRecentSessionsKeepReportedHostAndDropPrivateReplyText,
+            checks.testConfigurationRepairKeepsOtherCommands,
+            checks.testBrokenConfigurationStaysUntouched,
+            checks.testSettingsKeyOrder,
+            checks.testCommentedSettings,
+            checks.testSettingsWriteFailures,
+            checks.testSettingsBackups,
+            checks.testCachedLimitsAndPartialUpdates,
+            checks.testReplacingChannelInvalidatesApprovals,
+            checks.testLateEventsAfterDisconnect,
+            checks.testExcludedProjectsAndExpiry,
+            checks.testSummaryDatesAndRates,
+            checks.testChannelOwnershipAndOrdering,
+            checks.testUpgradeAndPrivacy,
+            checks.testUpgradeHooks,
+            checks.testAccountFields,
+            checks.testDesktopQuestions,
+            checks.testUsageIndexFixtures,
+            checks.testCodexConnection,
+            checks.testDeveloperData,
+            checks.testDiagnostics,
+            checks.testPace,
+            checks.testRealGitAndCommands,
+            checks.testTurnActivityAndConflicts,
+            checks.testTestEvidence,
+            checks.testDeploymentReads,
+            checks.testVersionRules,
+            checks.testUpdateMetadata,
+            checks.testCachedQuotaBounds,
+            checks.testClaudeQuotaOrdering,
+            checks.testCodexQuotaShapes,
+            checks.testGitGlobalExcludes,
+            checks.testGitFiltersAreInert,
+            checks.testGitLFS,
+            checks.testGitMixedAssets,
+            checks.testCommandApprovalFields,
+            checks.testClaudeCommandPreview
+        ]
+        var passed = 0
+        for run in core {
+            try await run()
+            passed += 1
+        }
+        print("\(passed) OrbitCue checks passed")
         if CommandLine.arguments.contains("--public-project") {
             try await checks.testPublicProjectReads()
         }
