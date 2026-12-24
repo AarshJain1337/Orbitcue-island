@@ -32,7 +32,7 @@ OrbitCue is an early beta for macOS 14 or later. The download includes Apple sil
 
 ### Download
 
-**[Download OrbitCue 0.3.1](https://github.com/AarshJain1337/Orbitcue-island/releases/download/v0.3.1/OrbitCue-0.3.1-universal-local.zip)** · [Release notes and checksum](https://github.com/AarshJain1337/Orbitcue-island/releases/tag/v0.3.1)
+**[Download OrbitCue 0.3.2](https://github.com/AarshJain1337/Orbitcue-island/releases/download/v0.3.2/OrbitCue-0.3.2-universal-local.zip)** · [Release notes and checksum](https://github.com/AarshJain1337/Orbitcue-island/releases/tag/v0.3.2)
 
 This build isn’t notarized by Apple, so macOS blocks it the first time you open it. To allow it:
 

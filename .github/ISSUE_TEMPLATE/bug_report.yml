@@ -28,7 +28,7 @@ body:
     attributes:
       label: OrbitCue version
       description: Shown under Integrations → Updates.
-      placeholder: 0.3.1 build 5
+      placeholder: 0.3.2 build 6
     validations:
       required: true
   - type: dropdown

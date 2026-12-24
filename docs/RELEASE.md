@@ -1,4 +1,4 @@
-# Distribution checklist for 0.3.1
+# Distribution checklist for 0.3.2
 
 The local beta contains a universal macOS app and helper. Both target macOS 14. The shipped executable is a menu-bar app, so there is no Dock window.
 
@@ -42,7 +42,7 @@ The default `-local.zip` has an ad hoc signature. A local signature check only e
 export ORBITCUE_SIGN_IDENTITY="Developer ID Application: Your Name (TEAMID)"
 ./Scripts/package-release.sh
 cd dist
-xcrun notarytool submit OrbitCue-0.3.1-universal-signed.zip --keychain-profile "OrbitCue" --wait
+xcrun notarytool submit OrbitCue-0.3.2-universal-signed.zip --keychain-profile "OrbitCue" --wait
 ```
 
 After acceptance, run the final checks.
@@ -52,8 +52,8 @@ xcrun stapler staple "OrbitCue.app"
 xcrun stapler validate "OrbitCue.app"
 codesign --verify --all-architectures --deep --strict "OrbitCue.app"
 spctl --assess --type execute --verbose=4 "OrbitCue.app"
-ditto -c -k --keepParent "OrbitCue.app" OrbitCue-0.3.1-universal.zip
-shasum -a 256 OrbitCue-0.3.1-universal.zip > OrbitCue-0.3.1-universal.zip.sha256
+ditto -c -k --keepParent "OrbitCue.app" OrbitCue-0.3.2-universal.zip
+shasum -a 256 OrbitCue-0.3.2-universal.zip > OrbitCue-0.3.2-universal.zip.sha256
 ```
 
 Download the final archive on a separate Mac and verify first launch with Gatekeeper enabled. Record the tested OS, architecture, provider versions and results before publishing. Keep credentials, Keychain profiles and signing material out of source control.
